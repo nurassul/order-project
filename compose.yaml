@@ -95,11 +95,12 @@ services:
     environment:
       POSTGRES_USER: ${DB_USERNAME}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: db_orders
+      POSTGRES_DB: postgres
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
       - data_db_pr:/var/lib/postgresql/data
+      - ./db-init/create-databases.sql:/docker-entrypoint-initdb.d/create-databases.sql
     networks:
       - app-network
     healthcheck:
@@ -107,6 +108,27 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+      
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.3
+    container_name: keycloak
+    command: start-dev --import-realm
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db:5432/keycloak_db
+      KC_DB_USERNAME: ${DB_USERNAME}
+      KC_DB_PASSWORD: ${DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+    volumes:
+      - ./docker/keycloak:/opt/keycloak/data/import
+    ports:
+      - "127.0.0.1:8180:8080"
+    networks:
+      - app-network
 
 networks:
   app-network:

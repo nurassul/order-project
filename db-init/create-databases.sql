@@ -1,0 +1,2 @@
+﻿CREATE DATABASE db_orders;
+CREATE DATABASE keycloak_db;
