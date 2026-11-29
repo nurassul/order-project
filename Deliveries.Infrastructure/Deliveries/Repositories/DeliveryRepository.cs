@@ -4,6 +4,7 @@ using Common.Application.Pagination;
 using Deliveries.Application.Deliveries.Models;
 using Deliveries.Application.Deliveries.Repositories;
 using Deliveries.Application.Deliveries.Specifications;
+using Deliveries.Domain.Models.Enums;
 using Deliveries.Infrastructure.Persistance;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -82,6 +83,18 @@ public class DeliveryRepository : IDeliveryRepository
             PageSize = request.PageSize,
             TotalCount = totalCount,
         };
+    }
+
+    /// <inheritdoc />
+    public async Task CancelForOrderAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        await _dbContext.Deliveries
+            .Where(delivery => delivery.OrderId == orderId &&
+                               (delivery.Status == DeliveryStatus.Pending ||
+                                delivery.Status == DeliveryStatus.InTransit))
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(delivery => delivery.Status, DeliveryStatus.Cancelled),
+                cancellationToken);
     }
 
 

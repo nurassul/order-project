@@ -118,38 +118,42 @@ public class OrderServiceTests
 
 
     /// <summary>
-    /// Проверка удаления несуществующего заказа.
+    /// Проверяет результат отмены отсутствующего заказа.
     /// </summary>
     [Fact]
-    public async Task DeleteNotExistingOrder()
+    public async Task CancelMissingOrderReturnsNotFound()
     {
         var orderId = Guid.NewGuid();
 
         _orderRepository
-            .GetByIdAsync(orderId, CancellationToken.None)
+            .GetByIdForUpdateAsync(orderId, CancellationToken.None)
             .Returns(Task.FromResult<Order?>(null));
 
-        var res = await _orderService.DeleteOrderAsync(orderId, CancellationToken.None);
+        var res = await _orderService.CancelOrderByIdAsync(orderId, CancellationToken.None);
 
         res.Should()
-            .Be(OrderDeleteResult.NotFound);
+            .Be(OrderCancelResult.NotFound);
 
         _orderRepository.DidNotReceive().Remove(Arg.Any<Order>());
         await _orderRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+        await _eventPublisher.DidNotReceive().PublishAsync(Arg.Any<OrderCancelled>(), Arg.Any<CancellationToken>());
     }
 
 
     /// <summary>
-    /// Проверка удаления существующего заказа.
+    /// Проверяет отмену заказа и повторный запрос на отмену.
     /// </summary>
-    [Fact]
-    public async Task DeleteExistingOrder()
+    [Theory]
+    [InlineData(OrderStatus.Created)]
+    [InlineData(OrderStatus.InDelivery)]
+    public async Task CancelOrderTwiceSavesAndPublishesOnce(OrderStatus initialStatus)
     {
         var orderId = Guid.NewGuid();
 
         var order = new Order
         {
             OrderId = orderId,
+            Status = initialStatus,
             CustomerName = "Test",
             CustomerEmail = "test@mail.com",
             CreatedAt = DateTime.UtcNow,
@@ -157,16 +161,45 @@ public class OrderServiceTests
         };
 
         _orderRepository
-            .GetByIdAsync(orderId, CancellationToken.None)
+            .GetByIdForUpdateAsync(orderId, CancellationToken.None)
             .Returns(Task.FromResult<Order?>(order));
 
-        var res = await _orderService.DeleteOrderAsync(orderId, CancellationToken.None);
+        var first = await _orderService.CancelOrderByIdAsync(orderId, CancellationToken.None);
+        first.Should().Be(OrderCancelResult.Cancelled);
+        order.Status.Should().Be(OrderStatus.Cancelled);
 
-        res.Should()
-            .Be(OrderDeleteResult.Deleted);
+        var second = await _orderService.CancelOrderByIdAsync(orderId, CancellationToken.None);
+        second.Should().Be(OrderCancelResult.Cancelled);
 
-        _orderRepository.Received(1).Remove(order);
+        _orderRepository.DidNotReceive().Remove(Arg.Any<Order>());
+        await _eventPublisher.Received(1).PublishAsync(
+            Arg.Is<OrderCancelled>(message => message.OrderId == orderId), CancellationToken.None);
         await _orderRepository.Received(1).SaveChangesAsync(CancellationToken.None);
+        await _orderRepository.Received(1).CommitTransactionAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Проверяет отказ в отмене доставленного заказа.
+    /// </summary>
+    [Fact]
+    public async Task CancelDeliveredOrderReturnsAlreadyDelivered()
+    {
+        var order = new Order
+        {
+            OrderId = Guid.NewGuid(),
+            CustomerName = "Test",
+            CustomerEmail = "test@mail.com",
+            Status = OrderStatus.Delivered,
+        };
+        _orderRepository.GetByIdForUpdateAsync(order.OrderId, CancellationToken.None).Returns(order);
+
+        var result = await _orderService.CancelOrderByIdAsync(order.OrderId, CancellationToken.None);
+
+        result.Should().Be(OrderCancelResult.AlreadyDelivered);
+        order.Status.Should().Be(OrderStatus.Delivered);
+        _orderRepository.DidNotReceive().Remove(Arg.Any<Order>());
+        await _orderRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+        await _eventPublisher.DidNotReceive().PublishAsync(Arg.Any<OrderCancelled>(), Arg.Any<CancellationToken>());
     }
 
 

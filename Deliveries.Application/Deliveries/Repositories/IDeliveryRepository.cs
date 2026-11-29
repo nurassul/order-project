@@ -45,6 +45,14 @@ public interface IDeliveryRepository
 
 
     /// <summary>
+    ///
+    /// </summary>
+    /// <param name="orderId"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns></returns>
+    Task CancelForOrderAsync(Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Добавляет доставку в контекст без сохранения в базе данных.
     /// </summary>
     /// <param name="delivery">Добавляемая доставка.</param>

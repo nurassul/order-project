@@ -43,6 +43,7 @@ public class OrderCreatedConsumer : IConsumer<OrderCreated>
 
         if (!reserved)
         {
+            await _deliveryService.CancelForOrderAsync(message.OrderId, context.CancellationToken);
             _logger.LogInformation(
                 "Заказ {OrderId} уже удалён, доставка пропущена",
                 message.OrderId);
@@ -54,6 +55,16 @@ public class OrderCreatedConsumer : IConsumer<OrderCreated>
             message.CustomerName,
             message.CustomerEmail,
             context.CancellationToken);
+
+        var res = await _ordersClient.TryReserveDeliveryAsync(message.OrderId, context.CancellationToken);
+        if (!res)
+        {
+            await _deliveryService.CancelForOrderAsync(message.OrderId, context.CancellationToken);
+            _logger.LogInformation(
+                "Заказ {OrderId} уже удалён, доставка пропущена",
+                message.OrderId);
+            return;
+        }
 
         if (deliveryId is null)
         {

@@ -124,20 +124,20 @@ public class OrderController : ControllerBase
     /// <response code="204">Заказ удалён.</response>
     /// <response code="404">Заказ не найден.</response>
     /// <response code="409">Заказ зарезервирован для доставки.</response>
-    [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> DeleteOrderById(
+    [HttpPatch("{id:guid}/cancel")]
+    public async Task<IActionResult> CancelOrderById(
         Guid id,
         CancellationToken cancellationToken)
     {
-        var result = await _orderService.DeleteOrderAsync(id, cancellationToken);
+        var result = await _orderService.CancelOrderByIdAsync(id, cancellationToken);
 
         switch (result)
         {
-            case OrderDeleteResult.Deleted:
+            case OrderCancelResult.Cancelled:
                 return NoContent();
-            case OrderDeleteResult.DeliveryReserved:
+            case OrderCancelResult.AlreadyDelivered:
                 return Conflict();
-            case OrderDeleteResult.NotFound:
+            case OrderCancelResult.NotFound:
                 return NotFound();
             default:
                 throw new InvalidOperationException("Неожиданное значение");

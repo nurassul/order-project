@@ -58,9 +58,9 @@
 
     // Удалить заказ по id
     {
-      "UpstreamPathTemplate": "/api/orders/{id}",
-      "UpstreamHttpMethod": ["DELETE"],
-      "DownstreamPathTemplate": "/api/orders/{id}",
+      "UpstreamPathTemplate": "/api/orders/{id}/cancel",
+      "UpstreamHttpMethod": ["PATCH"],
+      "DownstreamPathTemplate": "/api/orders/{id}/cancel",
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [
         {

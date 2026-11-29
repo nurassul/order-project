@@ -49,6 +49,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<OrderCreatedConsumer>();
+    x.AddConsumer<OrderCancelledConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
@@ -77,6 +78,12 @@ builder.Services.AddMassTransit(x =>
         {
             endpoint.ConfigureConsumeTopology = false;
             endpoint.ConfigureConsumer<OrderCreatedConsumer>(context);
+        });
+
+        cfg.ReceiveEndpoint("delivery-order-cancellations", endpoint =>
+        {
+            endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
+            endpoint.ConfigureConsumer<OrderCancelledConsumer>(context);
         });
     });
 

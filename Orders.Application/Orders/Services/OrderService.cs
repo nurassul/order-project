@@ -93,19 +93,69 @@ public class OrderService : IOrderService
     }
 
     /// <inheritdoc />
-    public async Task<OrderDeleteResult> DeleteOrderAsync(
+    public async Task<OrderCancelResult> CancelOrderByIdAsync(
         Guid id,
         CancellationToken cancellationToken)
     {
-        var result = await _repository.TryDeleteUnreservedAsync(id, cancellationToken);
+        await _repository.BeginTransactionAsync(cancellationToken);
 
-        return result;
+        try
+        {
+            var order = await _repository.GetByIdForUpdateAsync(id, cancellationToken);
+
+            if (order is null)
+            {
+                await _repository.RollbackTransactionAsync(cancellationToken);
+
+                return OrderCancelResult.NotFound;
+            }
+
+            if (order.Status == OrderStatus.Delivered)
+            {
+                await _repository.RollbackTransactionAsync(cancellationToken);
+
+                return OrderCancelResult.AlreadyDelivered;
+            }
+
+            if (order.Status == OrderStatus.Cancelled)
+            {
+                await _repository.RollbackTransactionAsync(cancellationToken);
+
+                return OrderCancelResult.Cancelled;
+            }
+
+            order.Status = OrderStatus.Cancelled;
+            await _eventPublisher.PublishAsync(new OrderCancelled { OrderId = order.OrderId }, cancellationToken);
+
+            await _repository.SaveChangesAsync(cancellationToken);
+            await _repository.CommitTransactionAsync(cancellationToken);
+        }
+        catch
+        {
+            await _repository.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
+
+        return OrderCancelResult.Cancelled;
     }
 
     /// <inheritdoc />
     public async Task<bool> TryReserveDeliveryAsync(Guid orderId, CancellationToken cancellationToken)
     {
         return await _repository.TryReserveDeliveryAsync(orderId, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task ApplyDeliveryStatusAsync(Guid orderId, OrderStatus targetStatus,
+        CancellationToken cancellationToken)
+    {
+        if (targetStatus != OrderStatus.Delivered && targetStatus != OrderStatus.InDelivery &&
+            targetStatus != OrderStatus.Cancelled)
+        {
+            throw new ArgumentOutOfRangeException();
+        }
+
+        return _repository.ApplyDeliveryStatusAsync(orderId, targetStatus, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -142,6 +192,7 @@ public class OrderService : IOrderService
             CustomerEmail = order.CustomerEmail,
             TotalAmount = order.TotalAmount,
             CreatedAt = order.CreatedAt,
+            Status = order.Status,
         };
     }
 }

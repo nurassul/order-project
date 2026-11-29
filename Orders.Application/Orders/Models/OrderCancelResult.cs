@@ -3,12 +3,12 @@
 /// <summary>
 /// Описывает результат попытки удалить заказ до резервирования доставки.
 /// </summary>
-public enum OrderDeleteResult
+public enum OrderCancelResult
 {
     /// <summary>
     /// Заказ удалён.
     /// </summary>
-    Deleted,
+    Cancelled,
 
     /// <summary>
     /// Заказ с указанным идентификатором отсутствует.
@@ -18,5 +18,5 @@ public enum OrderDeleteResult
     /// <summary>
     /// Сервис доставки уже зарезервировал заказ, поэтому заказ сохранён.
     /// </summary>
-    DeliveryReserved
+    AlreadyDelivered
 }

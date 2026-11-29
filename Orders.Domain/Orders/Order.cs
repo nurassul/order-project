@@ -30,6 +30,12 @@ public class Order
     /// </summary>
     public DateTime CreatedAt { get; set; }
 
+
+    /// <summary>
+    ///
+    /// </summary>
+    public OrderStatus Status { get; set; }
+
     /// <summary>
     /// Показывает, зарезервировал ли сервис доставки заказ. С момента резерва удаление заказа запрещено.
     /// </summary>

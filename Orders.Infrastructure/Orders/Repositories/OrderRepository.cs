@@ -2,6 +2,7 @@ using Ardalis.Specification.EntityFrameworkCore;
 using Common.Application.Pagination;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Orders.Application.Orders.Models;
 using Orders.Application.Orders.Repositories;
 using Orders.Application.Orders.Specifications;
@@ -16,6 +17,9 @@ namespace Orders.Infrastructure.Orders.Repositories;
 public class OrderRepository : IOrderRepository
 {
     private readonly OrderDbContext _dbContext;
+
+    private IDbContextTransaction? _transaction;
+
 
     /// <summary>
     /// Инициализирует новый экземпляр класса <see cref="OrderRepository"/>.
@@ -62,11 +66,23 @@ public class OrderRepository : IOrderRepository
                 cancellationToken);
     }
 
+    public async Task<Order?> GetByIdForUpdateAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        if (_transaction == null)
+        {
+            throw new InvalidOperationException("Для чтения с блокировкой необходимо начать транзакцию.");
+        }
+
+        return await _dbContext.Orders
+            .FromSql($"SELECT * FROM \"Orders\" WHERE \"OrderId\" = {orderId} FOR UPDATE ")
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
     /// <inheritdoc />
     public async Task<bool> TryReserveDeliveryAsync(Guid orderId, CancellationToken cancellationToken)
     {
         var affectedRows = await _dbContext.Orders
-            .Where(order => order.OrderId == orderId)
+            .Where(order => order.OrderId == orderId && order.Status != OrderStatus.Cancelled)
             .ExecuteUpdateAsync(
                 setters => setters.SetProperty(order => order.DeliveryReserved, true),
                 cancellationToken);
@@ -74,22 +90,28 @@ public class OrderRepository : IOrderRepository
         return affectedRows == 1;
     }
 
-    /// <inheritdoc />
-    public async Task<OrderDeleteResult> TryDeleteUnreservedAsync(Guid orderId, CancellationToken cancellationToken)
+
+
+    /// <summary>
+    ///
+    /// </summary>
+    /// <param name="orderId"></param>
+    /// <param name="targetStatus"></param>
+    /// <param name="cancellationToken"></param>
+    public async Task ApplyDeliveryStatusAsync(
+        Guid orderId,
+        OrderStatus targetStatus,
+        CancellationToken cancellationToken)
     {
-        var affectedRows = await _dbContext.Orders
-            .Where(order => order.OrderId == orderId && order.DeliveryReserved == false)
-            .ExecuteDeleteAsync(cancellationToken);
-
-        if (affectedRows == 1)
-        {
-            return OrderDeleteResult.Deleted;
-        }
-
-        var orderExists = await _dbContext.Orders
-            .AnyAsync(order => order.OrderId == orderId, cancellationToken);
-
-        return orderExists ? OrderDeleteResult.DeliveryReserved : OrderDeleteResult.NotFound;
+        await _dbContext.Orders
+            .Where(order => order.OrderId == orderId
+                            && order.Status != targetStatus
+                            && (order.Status == OrderStatus.Created
+                                || order.Status == OrderStatus.InDelivery))
+            .ExecuteUpdateAsync(
+                setters =>
+                    setters.SetProperty(order => order.Status, targetStatus),
+                cancellationToken);
     }
 
     /// <inheritdoc />
@@ -108,5 +130,57 @@ public class OrderRepository : IOrderRepository
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task BeginTransactionAsync(CancellationToken token)
+    {
+        if (_transaction != null)
+        {
+            throw new InvalidOperationException("Транзакция уже начата.");
+        }
+
+
+        _transaction = await _dbContext.Database.BeginTransactionAsync(token);
+    }
+
+    /// <inheritdoc />
+    public async Task CommitTransactionAsync(CancellationToken token)
+    {
+        if (_transaction is null)
+        {
+            throw new InvalidOperationException("Транзакция не начата.");
+        }
+
+        try
+        {
+            await _transaction.CommitAsync(token);
+        }
+        finally
+        {
+            await _transaction.DisposeAsync();
+
+            _transaction = null;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task RollbackTransactionAsync(CancellationToken token)
+    {
+        if (_transaction is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _transaction.RollbackAsync(token);
+        }
+        finally
+        {
+            await _transaction.DisposeAsync();
+
+            _transaction = null;
+        }
     }
 }

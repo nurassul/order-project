@@ -43,6 +43,7 @@ public class OrdersPageSpec : Specification<Order, OrderViewModel>
             CustomerEmail = order.CustomerEmail,
             TotalAmount = order.TotalAmount,
             CreatedAt = order.CreatedAt,
+            Status = order.Status,
         });
     }
 }
