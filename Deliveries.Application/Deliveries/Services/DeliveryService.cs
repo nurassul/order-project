@@ -86,12 +86,7 @@ public class DeliveryService : IDeliveryService
         return res is null ? null : ToViewModel(res);
     }
 
-    /// <summary>
-    ///
-    /// </summary>
-    /// <param name="orderId"></param>
-    /// <param name="cancellationToken"></param>
-    /// <returns></returns>
+    /// <inheritdoc />
     public Task CancelForOrderAsync(Guid orderId, CancellationToken cancellationToken)
     {
         return _deliveryRepository.CancelForOrderAsync(orderId, cancellationToken);

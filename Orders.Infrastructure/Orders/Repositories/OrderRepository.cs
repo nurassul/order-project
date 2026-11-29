@@ -66,6 +66,7 @@ public class OrderRepository : IOrderRepository
                 cancellationToken);
     }
 
+    /// <inheritdoc />
     public async Task<Order?> GetByIdForUpdateAsync(Guid orderId, CancellationToken cancellationToken)
     {
         if (_transaction == null)
@@ -92,12 +93,7 @@ public class OrderRepository : IOrderRepository
 
 
 
-    /// <summary>
-    ///
-    /// </summary>
-    /// <param name="orderId"></param>
-    /// <param name="targetStatus"></param>
-    /// <param name="cancellationToken"></param>
+    /// <inheritdoc />
     public async Task ApplyDeliveryStatusAsync(
         Guid orderId,
         OrderStatus targetStatus,

@@ -9,22 +9,22 @@ namespace Deliveries.Domain.Models;
 public class Delivery
 {
     /// <summary>
-    /// Возвращает или задаёт уникальный идентификатор доставки.
+    /// Возвращает или задает уникальный идентификатор доставки.
     /// </summary>
     public Guid DeliveryId { get; set; }
 
     /// <summary>
-    /// Возвращает или задаёт идентификатор связанного заказа.
+    /// Возвращает или задает идентификатор связанного заказа.
     /// </summary>
     public Guid OrderId { get; set; }
 
     /// <summary>
-    /// Возвращает или задаёт имя клиента.
+    /// Возвращает или задает имя клиента.
     /// </summary>
     public required string CustomerName { get; set; }
 
     /// <summary>
-    /// Возвращает или задаёт адрес электронной почты клиента.
+    /// Возвращает или задает адрес электронной почты клиента.
     /// </summary>
     public required string CustomerEmail { get; set; }
 
@@ -34,7 +34,7 @@ public class Delivery
     public DeliveryStatus Status { get; private set; } = DeliveryStatus.Pending;
 
     /// <summary>
-    /// Возвращает или задаёт дату и время создания доставки в UTC.
+    /// Возвращает или задает дату и время создания доставки в UTC.
     /// </summary>
     public DateTime CreatedAt { get; set; }
 

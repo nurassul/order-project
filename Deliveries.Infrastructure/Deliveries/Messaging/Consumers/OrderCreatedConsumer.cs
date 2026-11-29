@@ -8,7 +8,7 @@ namespace Deliveries.Infrastructure.Deliveries.Messaging.Consumers;
 
 /// <summary>
 /// Запрашивает резерв по событию создания заказа и создаёт доставку при подтверждённом резерве.
-/// Если заказ уже удалён, завершает обработку события.
+/// Повторно проверяет резерв после создания доставки и отменяет незавершённую доставку при отказе.
 /// </summary>
 public class OrderCreatedConsumer : IConsumer<OrderCreated>
 {

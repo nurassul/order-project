@@ -2,11 +2,11 @@
 
 Учебный проект на ASP.NET Core 10: заказы и доставка. EF Core, PostgreSQL, Ocelot, RabbitMQ, MassTransit 8, FluentValidation и Ardalis.Specification.
 
-Orders сохраняет заказ и событие через Transactional Outbox. Событие отправляется в RabbitMQ, Delivery получает его и сохраняет заявку на доставку в своей БД.
+Клиент обращается к API через Ocelot с токеном Keycloak. Orders сохраняет заказ, Deliveries создаёт доставку по событию из RabbitMQ и сообщает Orders об изменениях её статуса. Каждый сервис ведёт свою базу PostgreSQL. Путь запроса через HTTP, Outbox, RabbitMQ и EF Core виден в Jaeger, а связанные записи JSON-логов можно найти по одному TraceId.
 
 ## Запуск через Docker
 
-Нужен запущенный Docker Desktop с Linux-контейнерами. Локально устанавливать .NET для этого запуска не нужно. Все команды выполняются из корня репозитория, рядом с compose.yaml.
+Нужен Docker с Linux-контейнерами и Compose 2.30 или новее для хука `post_start` RabbitMQ. Локально устанавливать .NET для этого запуска не нужно. Все команды выполняются из корня репозитория, рядом с compose.yaml.
 
 ### 1. Создать .env
 
@@ -55,7 +55,7 @@ docker compose logs -f order-service delivery-service api-gateway keycloak
 
 Миграции применяются автоматически при старте обоих API. В логах Delivery дождаться подключения MassTransit к очередям `delivery-orders` и `delivery-orders-recovery`. Ctrl+C завершает просмотр логов, но не останавливает контейнеры.
 
-Перед первым POST дождаться запуска Delivery и появления очереди delivery-orders в RabbitMQ: события, опубликованные до создания очереди и её привязок, не сохраняются для будущего consumer.
+Перед первым POST дождаться подключения обоих сервисов к RabbitMQ, включая очереди `order-delivery-events` и `delivery-order-cancellations`. Также дождаться запуска Delivery и появления очереди delivery-orders в RabbitMQ: события, опубликованные до создания очереди и её привязок, не сохраняются для будущего consumer.
 
 Открыть [настройки realm order-project](http://localhost:8180/realms/order-project/.well-known/openid-configuration). Когда Keycloak готов, страница вернёт JSON с полем `issuer`. Запросы к заказам и доставкам через Gateway без токена вернут `401`.
 
@@ -68,6 +68,8 @@ docker compose logs -f order-service delivery-service api-gateway keycloak
 | Orders API | Через gateway | order-service:8080 |
 | Delivery API | Через gateway | delivery-service:8080 |
 | PostgreSQL | localhost:5433 | db:5432 |
+| Jaeger UI | http://localhost:16686 | jaeger:16686 |
+| OTLP | localhost:4317 (gRPC), localhost:4318 (HTTP) | jaeger:4317 (экспортеры API) |
 | RabbitMQ AMQP | localhost:5672 | rabbitmq:5672 |
 | RabbitMQ Management | http://localhost:15672 | rabbitmq:15672 |
 
@@ -98,6 +100,8 @@ HTTP-порты Orders и Delivery наружу не опубликованы. �
 Нажать **Get New Access Token**, войти как `customer1` и нажать **Use Token**. Отправить `GET http://localhost:8989/api/orders`. С действующим access token ожидается `200 OK`, с **No Auth** — `401 Unauthorized`. Если Postman показывает `Invalid parameter: redirect_uri`, сверить Callback URL с таблицей целиком, включая окончание `/browser-callback`.
 
 Для проверки роли создать заказ и найти его доставку по инструкции ниже. Отправить `PATCH http://localhost:8989/api/deliveries/{deliveryId}/start` с токеном `customer1` — ожидается `403 Forbidden`. Получить новый токен под `courier1`, нажать **Use Token** и повторить запрос для той же доставки в статусе `Pending` — ожидается `200 OK` и статус `InTransit`. Маршруты `confirm` и `cancel` также требуют роль `courier`.
+
+Gateway проверяет подпись, издателя и аудиторию `orders-api` в access token. Для управления доставкой Ocelot проверяет роль `courier` в поле `app_role`. Данные клиента в заказе берутся из тела запроса. Идентификатор автора заказа из JWT сейчас не сохраняется.
 
 На существующем томе Keycloak пропускает импорт уже созданного realm. Если после обновления проекта в новом access token отсутствует `app_role`, сверить мапперы клиента `orders-postman` в админке с файлом realm. После изменения мапперов получить новый токен.
 
@@ -142,7 +146,7 @@ GET http://localhost:8989/api/deliveries/{deliveryId}
 | GET | /api/orders/{id} | Заказ по ID |
 | POST | /api/orders | Создать заказ |
 | PUT | /api/orders/{id} | Изменить заказ |
-| DELETE | /api/orders/{id} | Удалить заказ до резервирования доставки |
+| PATCH | /api/orders/{id}/cancel | Отменить заказ |
 | GET | /api/deliveries?page=1&pageSize=10 | Страница доставок |
 | GET | /api/deliveries/{id} | Доставка по ID |
 | PATCH | /api/deliveries/{id}/start | Начать доставку |
@@ -153,18 +157,39 @@ GET http://localhost:8989/api/deliveries/{deliveryId}
 
 Примеры операций с заказами: [docs/stage-1.md](docs/stage-1.md).
 
-### Удаление заказа и резерв доставки
+## События доставки и статус заказа
 
-Новый заказ можно удалить, пока Delivery не получил резерв. Перед созданием доставки обработчик `OrderCreated` вызывает внутренний маршрут Orders `PUT /internal/orders/{id}/delivery-reservation`. Резерв и удаление проверяются в одной и той же строке заказа.
+Заказ и доставка имеют отдельные статусы. HTTP-ответ подтверждает изменение в сервисе, который обработал запрос. Второй сервис обновляет свою запись после получения события.
 
-- Если удаление прошло первым, `DELETE` вернёт `204`. Когда обработчик получит событие из очереди, Orders ответит на запрос резерва кодом `404`. Обработчик завершится без создания доставки.
-- Если резерв установлен первым, `DELETE` вернёт `409`, даже если доставка ещё не появилась в списке. Уже установленный резерв при повторном запросе возвращает `204`, поэтому после сбоя обработчик может продолжить создание доставки.
+| Действие | Событие | Результат в другом сервисе |
+| --- | --- | --- |
+| Создать заказ в статусе `Created` (0) | `OrderCreated` | Deliveries создаёт доставку в статусе `Pending` (0) |
+| Начать доставку | `DeliveryStarted` | Заказ переходит в `InDelivery` (1) |
+| Подтвердить доставку в пути | `DeliveryCompleted` | Заказ переходит в `Delivered` (2) |
+| Отменить доставку | `DeliveryCancelled` | Активный заказ переходит в `Cancelled` (3) |
+| Отменить активный заказ | `OrderCancelled` | Доставка в статусе `Pending` или `InTransit` переходит в `Cancelled` (3) |
+
+**Проверка завершения доставки**
+
+1. Создать заказ и сохранить его `orderId`. Найти соответствующий `deliveryId` в списке доставок.
+2. С токеном `courier1` вызвать `PATCH /api/deliveries/{deliveryId}/start`. Дождаться `status: 1` в ответе на `GET /api/orders/{orderId}`.
+3. Вызвать `PATCH /api/deliveries/{deliveryId}/confirm`. После обработки события заказ получит `status: 2`. Попытка отмены этого заказа вернёт `409 Conflict`.
+
+**Проверка отмены**
+
+1. Создать другой заказ и дождаться его доставки в статусе `Pending`.
+2. Вызвать `PATCH /api/orders/{orderId}/cancel`. Ответ — `204 No Content`. Заказ остаётся доступным по GET со статусом `3`. После обработки `OrderCancelled` соответствующая доставка тоже получит статус `3`.
+3. Повторная отмена вернёт `204` без второго события. Для отсутствующего заказа возвращается `404`. Чтобы проверить отмену со стороны курьера, на новом заказе вызвать `PATCH /api/deliveries/{deliveryId}/cancel` и дождаться статуса `3` у заказа.
+
+Если заказ отменили, пока `OrderCreated` ещё в очереди, внутренний запрос резерва вернёт `404`, и Deliveries пропустит создание доставки. Обработчик проверяет резерв также после создания, чтобы отменить доставку при отмене заказа между двумя проверками.
+
+При одновременном подтверждении доставки и отмене заказа каждый сервис фиксирует статус в собственной базе. Позднее событие не меняет терминальный статус, поэтому в этой гонке возможна пара `Cancelled` у заказа и `Delivered` у доставки.
 
 ## RabbitMQ и Outbox
 
 Orders использует EF Core Bus Outbox MassTransit: заказ и исходящее сообщение сохраняются одним SaveChangesAsync в одной транзакции. Фоновый отправитель публикует сообщение в RabbitMQ.
 
-В Delivery также подключён EF Core Bus Outbox. Публикация событий об изменении `DeliveryStatus` запланирована на отдельный этап.
+В Deliveries изменение статуса и исходящее событие сохраняются в одной транзакции через EF Core Bus Outbox. Orders принимает три события доставки одним обработчиком в очереди `order-delivery-events`. Deliveries принимает отмену заказа в `delivery-order-cancellations`. На этих двух очередях включён EF Consumer Outbox с Inbox для защиты от повторной обработки сообщения.
 
 Лог «Подготовлено событие OrderCreated» появляется до сохранения. Он не подтверждает коммит или отправку в брокер. Ответ 201 означает сохранение заказа и сообщения Outbox, но не завершение обработки в Delivery.
 
@@ -227,6 +252,28 @@ docker compose logs -f delivery-service
 
 Ожидается обработка накопленного сообщения и создание доставки.
 
+## Трассировка и JSON-логи
+
+Все три API отправляют трассировки OpenTelemetry в Jaeger по OTLP/gRPC. Инструментация ASP.NET Core и HttpClient записывает HTTP-вызовы, MassTransit — отправку и получение сообщений, EF Core — обращения к PostgreSQL. Serilog выводит в консоль по одному JSON-объекту на запись.
+
+1. Отправить через Gateway авторизованный `POST /api/orders` и сохранить `orderId`. Дождаться создания доставки.
+2. Открыть [Jaeger](http://localhost:16686), выбрать сервис `ApiGateway`, нажать **Find Traces** и открыть последний POST. В трассе видны HTTP-запрос в Orders, отправка `OrderCreated` через Outbox, получение в `delivery-orders`, запросы резерва и SQL-команды обеих баз. При необходимости обновить поиск через несколько секунд.
+3. Скопировать Trace ID и подставить вместо `TRACE_ID` в команду для своего терминала.
+
+Git Bash / Linux / macOS
+
+~~~bash
+docker compose logs --no-log-prefix --since=10m api-gateway order-service delivery-service | grep -F 'TRACE_ID'
+~~~
+
+PowerShell
+
+~~~powershell
+docker compose logs --no-log-prefix --since=10m api-gateway order-service delivery-service | Select-String -SimpleMatch 'TRACE_ID'
+~~~
+
+Поле `@tr` содержит общий идентификатор, а `ServiceName` показывает источник записи. Для одного заказа в выборке должны быть запрос Gateway, обработка в Orders и запись «Создана доставка» в Deliveries с тем же `orderId`.
+
 ## Тесты
 
 Для локального запуска нужен .NET SDK 10:
@@ -242,7 +289,7 @@ dotnet test Orders.Application.Tests
 dotnet test Deliveries.Application.Tests
 ~~~
 
-Тесты используют xUnit, NSubstitute и FluentAssertions. Проверяются сценарии сервисов: создание, чтение, повторное создание доставки и валидация пагинации; в Orders также обновление, удаление и публикация события.
+Тесты используют xUnit, NSubstitute и FluentAssertions. Проверяются сценарии сервисов: создание, чтение, повторное создание доставки и валидация пагинации; в Orders также обновление, отмена заказа, повторная отмена и публикация события.
 
 Docker для модульных тестов не нужен. Подмены не проверяют реальные SQL-запросы, транзакции Outbox и доставку RabbitMQ. Сценарии ручной проверки приведены выше.
 
@@ -254,8 +301,8 @@ Docker для модульных тестов не нужен. Подмены н
 | Orders.Api, Deliveries.Api | Контроллеры, DI, запуск и обработка ошибок |
 | Orders.Application, Deliveries.Application | Сервисы, модели, спецификации и интерфейсы репозиториев |
 | Orders.Domain, Deliveries.Domain | Сущности и статусы |
-| Orders.Infrastructure, Deliveries.Infrastructure | EF Core, репозитории, миграции; в Delivery также consumer |
-| Orders.Contracts | Контракт OrderCreated |
+| Orders.Infrastructure, Deliveries.Infrastructure | EF Core, репозитории, миграции и обработчики событий |
+| Orders.Contracts | Контракты событий создания и отмены заказа, начала, завершения и отмены доставки |
 | Common.Abstractions | Интерфейс публикации событий |
 | Common.Messaging | Общий publisher через MassTransit |
 | Common.Application | Пагинация и общие валидаторы |
@@ -263,7 +310,7 @@ Docker для модульных тестов не нужен. Подмены н
 
 ## Если запуск не получается
 
-- Проверить Docker Desktop и порты 8989, 8180, 5433, 5672, 15672.
+- Проверить Docker Desktop и порты 8989, 8180, 5433, 5672, 15672, 16686, 4317 и 4318.
 - Проверить наличие .env и заполнение всех шести переменных.
 - Если Keycloak сообщает `database "keycloak_db" does not exist`, том PostgreSQL мог быть создан до добавления Keycloak. Создать в нём базу `keycloak_db` командой SQL `CREATE DATABASE keycloak_db;` и выполнить `docker compose up -d keycloak`.
 - Посмотреть состояние контейнеров и ошибки:

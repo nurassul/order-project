@@ -16,9 +16,9 @@ public class MassTransitEventPublisher : IEventPublisher
 
     /// <summary>
     /// Инициализирует новый экземпляр класса <see cref="MassTransitEventPublisher"/>.
+    /// </summary>
     /// <param name="publishEndpoint">Средство публикации событий MassTransit.</param>
     /// <param name="logger">Средство логирования.</param>
-    /// </summary>
     public MassTransitEventPublisher(IPublishEndpoint publishEndpoint, ILogger<MassTransitEventPublisher> logger)
     {
         _publishEndpoint = publishEndpoint;

@@ -26,8 +26,6 @@ public class OrderServiceTests
 
     /// <summary>
     /// Инициализирует новый экземпляр класса <see cref="OrderServiceTests"/>.
-    /// Создаем подмену репозитория
-    /// Создаем реальный сервисный объект
     /// </summary>
     public OrderServiceTests()
     {
@@ -41,8 +39,9 @@ public class OrderServiceTests
     }
 
     /// <summary>
-    /// Проверка создания заказа и передачу его на сохранение
+    /// Проверка создания заказа и передачу его на сохранение.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task CreateOrderAsyncWithValidRequestAddsAndSavesOrder()
     {
@@ -94,6 +93,7 @@ public class OrderServiceTests
     /// <summary>
     /// Проверяет, что невалидный заказ вызывает ошибку валидации без обращения к добавлению и сохранению.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task CreateOrderAsyncWithInvalidRequestDoesNotSaveOrder()
     {
@@ -120,6 +120,7 @@ public class OrderServiceTests
     /// <summary>
     /// Проверяет результат отмены отсутствующего заказа.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task CancelMissingOrderReturnsNotFound()
     {
@@ -143,6 +144,8 @@ public class OrderServiceTests
     /// <summary>
     /// Проверяет отмену заказа и повторный запрос на отмену.
     /// </summary>
+    /// <param name="initialStatus">Состояние заказа перед первой отменой.</param>
+    /// <returns>Задача выполнения проверки.</returns>
     [Theory]
     [InlineData(OrderStatus.Created)]
     [InlineData(OrderStatus.InDelivery)]
@@ -181,6 +184,7 @@ public class OrderServiceTests
     /// <summary>
     /// Проверяет отказ в отмене доставленного заказа.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task CancelDeliveredOrderReturnsAlreadyDelivered()
     {
@@ -206,6 +210,7 @@ public class OrderServiceTests
     /// <summary>
     /// Проверка обновления существующего заказа.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task UpdateExistingOrderAsyncAndSavesOrder()
     {
@@ -267,6 +272,7 @@ public class OrderServiceTests
     /// <summary>
     /// Проверяет, что обновление отсутствующего заказа возвращает null без сохранения изменений.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task UpdateNotExistingOrderAsync()
     {
@@ -293,8 +299,9 @@ public class OrderServiceTests
     }
 
     /// <summary>
-    /// Проверяет, что невалидное обновление вызывает ошибку валидации без изменения заказа и сохранения
+    /// Проверяет, что невалидное обновление вызывает ошибку валидации без изменения заказа и сохранения.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task UpdateOrderAsyncWithNotValidRequestAndDoesNotChangeOrder()
     {
@@ -345,6 +352,7 @@ public class OrderServiceTests
     /// <summary>
     /// Проверка получения существующего заказа по id.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task GetExistingOrderByIdAsync()
     {
@@ -383,8 +391,9 @@ public class OrderServiceTests
 
 
     /// <summary>
-    /// Проверяет, что получение отсутствующего заказа возвращает null
+    /// Проверяет, что получение отсутствующего заказа возвращает null.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task GetNotExistingOrderByIdAsync()
     {
@@ -403,6 +412,7 @@ public class OrderServiceTests
     /// <summary>
     /// Проверка получения всех заказов с валидной пагинацией.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task GetAllAsyncWithValidRequest()
     {
@@ -443,6 +453,7 @@ public class OrderServiceTests
     /// <summary>
     /// Проверка получения всех заказов с невалидной пагинацией.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task GetAllAsyncWithNotValidRequestAndThrowsException()
     {

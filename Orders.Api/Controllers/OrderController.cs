@@ -116,14 +116,14 @@ public class OrderController : ControllerBase
     }
 
     /// <summary>
-    /// Удаляет заказ до резервирования доставки.
+    /// Отменяет заказ в состоянии Created или InDelivery.
     /// </summary>
     /// <param name="id">Идентификатор заказа.</param>
     /// <param name="cancellationToken">Токен отмены HTTP-запроса.</param>
-    /// <returns>HTTP-ответ без содержимого при успешном удалении.</returns>
-    /// <response code="204">Заказ удалён.</response>
+    /// <returns>Результат отмены заказа.</returns>
+    /// <response code="204">Заказ отменён или уже был отменён.</response>
     /// <response code="404">Заказ не найден.</response>
-    /// <response code="409">Заказ зарезервирован для доставки.</response>
+    /// <response code="409">Заказ уже доставлен.</response>
     [HttpPatch("{id:guid}/cancel")]
     public async Task<IActionResult> CancelOrderById(
         Guid id,
