@@ -1,0 +1,78 @@
+﻿{
+  "realm": "order-project",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "customer"
+      },
+      {
+        "name": "courier"
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "customer1",
+      "enabled": true,
+      "firstName": "Nura",
+      "lastName": "Broskie",
+      "email": "nura@gmail.com",
+      "realmRoles": ["customer"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "nura123",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "courier1",
+      "enabled": true,
+      "firstName": "Yandex",
+      "lastName": "Courier",
+      "email": "courier@gmail.com",
+      "realmRoles": ["courier"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "yandex123",
+          "temporary": false
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "orders-postman",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "redirectUris": ["https://oauth.pstmn.io/v1/browser-callback"],
+      "protocolMappers": [
+        {
+          "name": "orders-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "orders-api",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "app-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "app_role",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

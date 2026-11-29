@@ -102,6 +102,7 @@
     {
       "UpstreamPathTemplate": "/api/deliveries/{id}/start",
       "UpstreamHttpMethod": ["PATCH"],
+      "RouteClaimsRequirement": { "app_role": "courier" },
       "DownstreamPathTemplate": "/api/deliveries/{id}/start",
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [
@@ -115,6 +116,7 @@
     {
       "UpstreamPathTemplate": "/api/deliveries/{id}/confirm",
       "UpstreamHttpMethod": ["PATCH"],
+      "RouteClaimsRequirement": { "app_role": "courier" },
       "DownstreamPathTemplate": "/api/deliveries/{id}/confirm",
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [
@@ -128,6 +130,7 @@
     {
       "UpstreamPathTemplate": "/api/deliveries/{id}/cancel",
       "UpstreamHttpMethod": ["PATCH"],
+      "RouteClaimsRequirement": { "app_role": "courier" },
       "DownstreamPathTemplate": "/api/deliveries/{id}/cancel",
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [
@@ -137,5 +140,12 @@
         }
       ]
     }
-  ]
+  ],
+  "GlobalConfiguration": {
+    "AuthenticationOptions" : {
+      "AuthenticationProviderKeys": [
+        "Bearer"
+      ]
+    }
+  }
 }
