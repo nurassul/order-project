@@ -1,5 +1,6 @@
-﻿namespace Orders.Application.Orders.Models;
+﻿using Orders.Domain.Orders;
 
+namespace Orders.Application.Orders.Models;
 
 /// <summary>
 /// Представляет данные заказа, возвращаемые приложением.
@@ -31,4 +32,8 @@ public class OrderViewModel
     /// </summary>
     public DateTime CreatedAt { get; init; }
 
+    /// <summary>
+    ///
+    /// </summary>
+    public OrderStatus Status { get; init; }
 }

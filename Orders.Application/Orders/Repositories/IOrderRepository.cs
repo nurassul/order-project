@@ -39,6 +39,14 @@ public interface IOrderRepository
         Guid id,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    ///
+    /// </summary>
+    /// <param name="orderId"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns></returns>
+    Task<Order?> GetByIdForUpdateAsync(Guid orderId, CancellationToken cancellationToken);
+
 
     /// <summary>
     /// Устанавливает и сохраняет признак резервирования для существующего заказа.
@@ -49,12 +57,14 @@ public interface IOrderRepository
     Task<bool> TryReserveDeliveryAsync(Guid orderId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Удаляет заказ, проверяя отсутствие резерва непосредственно в запросе на удаление.
+    ///
     /// </summary>
-    /// <param name="orderId">Идентификатор заказа.</param>
-    /// <param name="cancellationToken">Токен отмены операции.</param>
-    /// <returns>Результат удаления с учётом существования заказа и резерва доставки.</returns>
-    Task<OrderDeleteResult> TryDeleteUnreservedAsync(Guid orderId, CancellationToken cancellationToken);
+    /// <param name="orderId"></param>
+    /// <param name="targetStatus"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns></returns>
+    Task ApplyDeliveryStatusAsync(Guid orderId, OrderStatus targetStatus, CancellationToken cancellationToken);
+
 
     /// <summary>
     /// Регистрирует заказ для добавления при следующем сохранении изменений.
@@ -74,6 +84,32 @@ public interface IOrderRepository
     /// <param name="cancellationToken">Токен отмены операции.</param>
     /// <returns>Задача, представляющая операцию сохранения.</returns>
     Task SaveChangesAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Начать транзакцию
+    /// </summary>
+    /// <param name="token"></param>
+    /// <returns></returns>
+    Task BeginTransactionAsync(CancellationToken token);
+
+
+    /// <summary>
+    /// Закоммитеть транзакцию
+    /// </summary>
+    /// <param name="token"></param>
+    /// <returns></returns>
+    Task CommitTransactionAsync(CancellationToken token);
+
+
+    /// <summary>
+    /// Откат транзакции
+    /// </summary>
+    /// <param name="token"></param>
+    /// <returns></returns>
+    Task RollbackTransactionAsync(CancellationToken token);
+
+
+
 
 
 

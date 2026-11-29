@@ -1,5 +1,6 @@
 using Common.Application.Pagination;
 using Orders.Application.Orders.Models;
+using Orders.Domain.Orders;
 
 namespace Orders.Application.Orders.Services;
 
@@ -8,7 +9,6 @@ namespace Orders.Application.Orders.Services;
 /// </summary>
 public interface IOrderService
 {
-
     /// <summary>
     /// Возвращает страницу заказов, отсортированных от новых к старым.
     /// </summary>
@@ -54,8 +54,8 @@ public interface IOrderService
     /// </summary>
     /// <param name="id">Идентификатор заказа.</param>
     /// <param name="cancellationToken">Токен отмены операции.</param>
-    /// <returns>Результат операции согласно <see cref="OrderDeleteResult"/>.</returns>
-    Task<OrderDeleteResult> DeleteOrderAsync(
+    /// <returns>Результат операции согласно <see cref="OrderCancelResult"/>.</returns>
+    Task<OrderCancelResult> CancelOrderByIdAsync(
         Guid id,
         CancellationToken cancellationToken);
 
@@ -66,6 +66,16 @@ public interface IOrderService
     /// <param name="cancellationToken">Токен отмены операции.</param>
     /// <returns><see langword="true"/>, если резерв установлен или уже существовал, <see langword="false"/>, если заказ отсутствует.</returns>
     Task<bool> TryReserveDeliveryAsync(Guid orderId, CancellationToken cancellationToken);
+
+
+    /// <summary>
+    ///
+    /// </summary>
+    /// <param name="orderId"></param>
+    /// <param name="targetStatus"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns></returns>
+    Task ApplyDeliveryStatusAsync(Guid orderId, OrderStatus targetStatus, CancellationToken cancellationToken);
 
     /// <summary>
     /// Обновляет данные существующего заказа.
@@ -84,5 +94,4 @@ public interface IOrderService
         Guid id,
         OrderUpsertModel request,
         CancellationToken cancellationToken);
-
 }

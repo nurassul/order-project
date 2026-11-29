@@ -4,6 +4,7 @@
       <ProjectReference Include="..\Common.Application\Common.Application.csproj" />
       <ProjectReference Include="..\Deliveries.Domain\Deliveries.Domain.csproj" />
       <ProjectReference Include="..\Common.Abstractions\Common.Abstractions.csproj" />
+      <ProjectReference Include="..\Orders.Contracts\Orders.Contracts.csproj" />
     </ItemGroup>
 
     <ItemGroup>

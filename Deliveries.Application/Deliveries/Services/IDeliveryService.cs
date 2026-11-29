@@ -39,6 +39,14 @@ public interface IDeliveryService
     Task<DeliveryViewModel?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>
+    ///
+    /// </summary>
+    /// <param name="orderId"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns></returns>
+    Task CancelForOrderAsync(Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Начинает доставку, изменяя статус на InTransit.
     /// </summary>
     /// <param name="id">Идентификатор доставки.</param>

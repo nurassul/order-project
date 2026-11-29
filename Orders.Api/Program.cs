@@ -9,6 +9,7 @@ using Orders.Application.Orders.Models;
 using Orders.Application.Orders.Repositories;
 using Orders.Application.Orders.Services;
 using Orders.Application.Orders.Validators;
+using Orders.Infrastructure.Orders.Messaging.Consumers;
 using Orders.Infrastructure.Orders.Repositories;
 using Orders.Infrastructure.Persistence;
 
@@ -33,6 +34,8 @@ builder.Services.AddProblemDetails();
 
 builder.Services.AddMassTransit(x =>
 {
+    x.AddConsumer<DeliveryEventsConsumer>();
+
     x.UsingRabbitMq((context, cfg) =>
     {
         cfg.Host(
@@ -46,6 +49,13 @@ builder.Services.AddMassTransit(x =>
                 host.Password(
                     builder.Configuration["RabbitMq:Password"]!);
             });
+
+        cfg.ReceiveEndpoint("order-delivery-events", endpoint =>
+        {
+            endpoint.UseEntityFrameworkOutbox<OrderDbContext>(context);
+
+            endpoint.ConfigureConsumer<DeliveryEventsConsumer>(context);
+        });
     });
 
     x.AddEntityFrameworkOutbox<OrderDbContext>(o =>

@@ -4,6 +4,7 @@ using Deliveries.Application.Deliveries.Models;
 using Deliveries.Application.Deliveries.Repositories;
 using Deliveries.Domain.Models;
 using FluentValidation;
+using Orders.Contracts.Deliveries;
 
 namespace Deliveries.Application.Deliveries.Services;
 
@@ -85,6 +86,17 @@ public class DeliveryService : IDeliveryService
         return res is null ? null : ToViewModel(res);
     }
 
+    /// <summary>
+    ///
+    /// </summary>
+    /// <param name="orderId"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns></returns>
+    public Task CancelForOrderAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        return _deliveryRepository.CancelForOrderAsync(orderId, cancellationToken);
+    }
+
     /// <inheritdoc />
     public async Task<DeliveryViewModel?> StartDelivery(Guid id, CancellationToken cancellationToken)
     {
@@ -102,6 +114,8 @@ public class DeliveryService : IDeliveryService
             }
 
             order.StartDelivery();
+
+            await _eventPublisher.PublishAsync(new DeliveryStarted { OrderId = order.OrderId }, cancellationToken);
 
             await _deliveryRepository.SaveChangesAsync(cancellationToken);
 
@@ -135,6 +149,9 @@ public class DeliveryService : IDeliveryService
 
             order.ConfirmDelivery();
 
+            await _eventPublisher.PublishAsync(new DeliveryCompleted { OrderId = order.OrderId }, cancellationToken);
+
+
             await _deliveryRepository.SaveChangesAsync(cancellationToken);
 
             await _deliveryRepository.CommitTransactionAsync(cancellationToken);
@@ -165,6 +182,8 @@ public class DeliveryService : IDeliveryService
             }
 
             order.CancelDelivery();
+
+            await _eventPublisher.PublishAsync(new DeliveryCancelled { OrderId = order.OrderId }, cancellationToken);
 
             await _deliveryRepository.SaveChangesAsync(cancellationToken);
 
