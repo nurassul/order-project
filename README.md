@@ -24,13 +24,15 @@ Git Bash / Linux / macOS:
 cp .env.example .env
 ~~~
 
-Заполнить все четыре значения. Пример для локального запуска:
+Заполнить все шесть значений по примеру для локального запуска.
 
 ~~~dotenv
 DB_USERNAME=orders_user
 DB_PASSWORD=local_orders_password
 RABBITMQ_USERNAME=orders_user
 RABBITMQ_PASSWORD=local_rabbitmq_password
+KEYCLOAK_ADMIN_USERNAME=admin
+KEYCLOAK_ADMIN_PASSWORD=local_keycloak_password
 ~~~
 
 .env не коммитится. Если файл уже есть, проверить его значения, не перезаписывая.
@@ -48,20 +50,21 @@ docker compose up -d --build
 
 ~~~bash
 docker compose ps -a
-docker compose logs -f order-service delivery-service api-gateway
+docker compose logs -f order-service delivery-service api-gateway keycloak
 ~~~
 
 Миграции применяются автоматически при старте обоих API. В логах Delivery дождаться подключения MassTransit к очередям `delivery-orders` и `delivery-orders-recovery`. Ctrl+C завершает просмотр логов, но не останавливает контейнеры.
 
 Перед первым POST дождаться запуска Delivery и появления очереди delivery-orders в RabbitMQ: события, опубликованные до создания очереди и её привязок, не сохраняются для будущего consumer.
 
-Открыть [заказы](http://localhost:8989/api/orders?page=1&pageSize=10) и [доставки](http://localhost:8989/api/deliveries?page=1&pageSize=10). На пустой базе вернутся страницы с пустым items.
+Открыть [настройки realm order-project](http://localhost:8180/realms/order-project/.well-known/openid-configuration). Когда Keycloak готов, страница вернёт JSON с полем `issuer`. Запросы к заказам и доставкам через Gateway без токена вернут `401`.
 
 ## Адреса
 
 | Компонент | С компьютера | Внутри Docker |
 | --- | --- | --- |
 | Gateway | http://localhost:8989 | api-gateway:8080 |
+| Keycloak | http://localhost:8180 | keycloak:8080 |
 | Orders API | Через gateway | order-service:8080 |
 | Delivery API | Через gateway | delivery-service:8080 |
 | PostgreSQL | localhost:5433 | db:5432 |
@@ -70,13 +73,37 @@ docker compose logs -f order-service delivery-service api-gateway
 
 HTTP-порты Orders и Delivery наружу не опубликованы. Оба API доступны через gateway.
 
-Используется один PostgreSQL с двумя базами: db_orders для заказов и Outbox, db_delivery для доставок. Логин и пароль — DB_USERNAME и DB_PASSWORD из .env. В текущем локальном Compose начальный пользователь PostgreSQL имеет права создания БД; миграции Delivery создают отсутствующую db_delivery при первом запуске.
+На чистом томе PostgreSQL создаёт `db_orders` для заказов и Outbox и `keycloak_db` для Keycloak. Миграции Delivery создают базу `db_delivery` при первом запуске. [Скрипт инициализации](db-init/create-databases.sql)
 
 Вход в [панель RabbitMQ](http://localhost:15672) — RABBITMQ_USERNAME и RABBITMQ_PASSWORD из .env.
 
+## Keycloak и вход через Postman
+
+При первом запуске Keycloak импортирует realm `order-project`, клиент `orders-postman` и двух тестовых пользователей. У `customer1` роль `customer`, у `courier1` — `courier`. Пароль каждого пользователя указан в его записи в `users → credentials → value`. Для входа в админку используются `KEYCLOAK_ADMIN_USERNAME` и `KEYCLOAK_ADMIN_PASSWORD` из `.env`. [Файл realm с тестовыми пользователями](docker/keycloak/order-project-realm.json) · [Админка](http://localhost:8180/admin/)
+
+В Postman открыть запрос, выбрать **Authorization → OAuth 2.0 → Configure New Token** и заполнить поля.
+
+| Поле | Значение |
+| --- | --- |
+| Grant Type | Authorization Code (With PKCE) |
+| Authorize using browser | Снять галочку, чтобы задать Callback URL вручную |
+| Callback URL | `https://oauth.pstmn.io/v1/browser-callback` |
+| Auth URL | `http://localhost:8180/realms/order-project/protocol/openid-connect/auth` |
+| Access Token URL | `http://localhost:8180/realms/order-project/protocol/openid-connect/token` |
+| Client ID | `orders-postman` |
+| Client Secret | Оставить пустым |
+| Code Challenge Method | SHA-256 |
+| Scope | `openid` |
+
+Нажать **Get New Access Token**, войти как `customer1` и нажать **Use Token**. Отправить `GET http://localhost:8989/api/orders`. С действующим access token ожидается `200 OK`, с **No Auth** — `401 Unauthorized`. Если Postman показывает `Invalid parameter: redirect_uri`, сверить Callback URL с таблицей целиком, включая окончание `/browser-callback`.
+
+Для проверки роли создать заказ и найти его доставку по инструкции ниже. Отправить `PATCH http://localhost:8989/api/deliveries/{deliveryId}/start` с токеном `customer1` — ожидается `403 Forbidden`. Получить новый токен под `courier1`, нажать **Use Token** и повторить запрос для той же доставки в статусе `Pending` — ожидается `200 OK` и статус `InTransit`. Маршруты `confirm` и `cancel` также требуют роль `courier`.
+
+На существующем томе Keycloak пропускает импорт уже созданного realm. Если после обновления проекта в новом access token отсутствует `app_role`, сверить мапперы клиента `orders-postman` в админке с файлом realm. После изменения мапперов получить новый токен.
+
 ## Проверка заказа и доставки
 
-В Postman выбрать POST, Body → raw → JSON:
+В Postman выбрать токен покупателя, метод POST и **Body → raw → JSON**.
 
 ~~~http
 POST http://localhost:8989/api/orders
@@ -236,13 +263,14 @@ Docker для модульных тестов не нужен. Подмены н
 
 ## Если запуск не получается
 
-- Проверить Docker Desktop и порты 8989, 5433, 5672, 15672.
-- Проверить наличие .env и заполнение всех четырёх переменных.
+- Проверить Docker Desktop и порты 8989, 8180, 5433, 5672, 15672.
+- Проверить наличие .env и заполнение всех шести переменных.
+- Если Keycloak сообщает `database "keycloak_db" does not exist`, том PostgreSQL мог быть создан до добавления Keycloak. Создать в нём базу `keycloak_db` командой SQL `CREATE DATABASE keycloak_db;` и выполнить `docker compose up -d keycloak`.
 - Посмотреть состояние контейнеров и ошибки:
 
   ~~~bash
   docker compose ps -a
-  docker compose logs --tail 100 order-service delivery-service db rabbitmq
+  docker compose logs --tail 100 order-service delivery-service api-gateway keycloak db rabbitmq
   ~~~
 
 - После изменения переменных Compose выполнить docker compose up -d с нужным именем сервиса. Обычный restart не обновляет окружение контейнера.
