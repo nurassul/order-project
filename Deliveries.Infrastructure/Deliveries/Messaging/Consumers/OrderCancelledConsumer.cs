@@ -5,7 +5,7 @@ using Orders.Contracts.Orders;
 namespace Deliveries.Infrastructure.Deliveries.Messaging.Consumers;
 
 /// <summary>
-///
+/// Обрабатывает отмену заказа и отменяет его незавершённую доставку.
 /// </summary>
 public class OrderCancelledConsumer : IConsumer<OrderCancelled>
 {
@@ -15,12 +15,13 @@ public class OrderCancelledConsumer : IConsumer<OrderCancelled>
     /// <summary>
     /// Инициализирует новый экземпляр класса <see cref="OrderCancelledConsumer"/>.
     /// </summary>
-    /// <param name="deliveryService"></param>
+    /// <param name="deliveryService">Сервис управления доставками.</param>
     public OrderCancelledConsumer(IDeliveryService deliveryService)
     {
         _deliveryService = deliveryService;
     }
 
+    /// <inheritdoc />
     public Task Consume(ConsumeContext<OrderCancelled> context)
     {
         return _deliveryService.CancelForOrderAsync(context.Message.OrderId, context.CancellationToken);

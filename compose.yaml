@@ -129,6 +129,16 @@ services:
       - "127.0.0.1:8180:8080"
     networks:
       - app-network
+    
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: jaeger
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
+    networks:
+      - app-network
 
 networks:
   app-network:

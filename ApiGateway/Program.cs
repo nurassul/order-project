@@ -1,7 +1,30 @@
 using Ocelot.DependencyInjection;
 using Ocelot.Middleware;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+using Serilog;
+using Serilog.Formatting.Compact;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var serviceName = "ApiGateway";
+
+builder.Services.AddSerilog((_, logger) => logger
+    .Enrich.FromLogContext()
+    .Enrich.WithProperty("ServiceName", serviceName)
+    .WriteTo.Console(new RenderedCompactJsonFormatter()));
+
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService(serviceName))
+    .WithTracing(tracing => tracing
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddSource(serviceName)
+        .AddOtlpExporter(options =>
+        {
+            options.Endpoint = new Uri("http://jaeger:4317");
+        }));
+
 
 builder.Configuration.AddJsonFile(
     "ocelot.json",
@@ -19,6 +42,7 @@ builder.Services.AddAuthentication("Bearer")
 builder.Services.AddOcelot(builder.Configuration);
 
 var app = builder.Build();
+app.UseSerilogRequestLogging();
 
 await app.UseOcelot();
 

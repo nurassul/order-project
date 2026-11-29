@@ -28,7 +28,7 @@ public class InternalOrdersController : ControllerBase
     /// <param name="cancellationToken">Токен отмены запроса.</param>
     /// <returns>Результат резервирования без тела ответа.</returns>
     /// <response code="204">Резерв установлен или уже существовал.</response>
-    /// <response code="404">Заказ отсутствует.</response>
+    /// <response code="404">Заказ отсутствует или отменён.</response>
     [HttpPut("{id:guid}/delivery-reservation")]
     public async Task<IActionResult> TryReserveDelivery(
         Guid id,

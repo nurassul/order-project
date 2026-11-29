@@ -1,12 +1,12 @@
 ﻿namespace Orders.Application.Orders.Models;
 
 /// <summary>
-/// Описывает результат попытки удалить заказ до резервирования доставки.
+/// Описывает результат отмены заказа.
 /// </summary>
 public enum OrderCancelResult
 {
     /// <summary>
-    /// Заказ удалён.
+    /// Заказ отменён или уже был отменён.
     /// </summary>
     Cancelled,
 
@@ -16,7 +16,7 @@ public enum OrderCancelResult
     NotFound,
 
     /// <summary>
-    /// Сервис доставки уже зарезервировал заказ, поэтому заказ сохранён.
+    /// Доставленный заказ нельзя отменить.
     /// </summary>
     AlreadyDelivered
 }

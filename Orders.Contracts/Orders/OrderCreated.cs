@@ -1,7 +1,7 @@
 ﻿namespace Orders.Contracts.Orders;
 
 /// <summary>
-/// Модель контракта создания заказа
+/// Сообщает о создании заказа.
 /// </summary>
 public class OrderCreated
 {
@@ -11,22 +11,22 @@ public class OrderCreated
     public Guid OrderId { get; init; }
 
     /// <summary>
-    /// Возвращает или инициализирует получает имя клиента.
+    /// Возвращает или инициализирует имя клиента.
     /// </summary>
     public required string CustomerName { get; init; }
 
     /// <summary>
-    /// Возвращает или инициализирует получает почту клиента.
+    /// Возвращает или инициализирует почту клиента.
     /// </summary>
     public required string CustomerEmail { get; init; }
 
     /// <summary>
-    /// Возвращает или инициализирует получает общую сумму заказа
+    /// Возвращает или инициализирует общую сумму заказа.
     /// </summary>
     public decimal TotalAmount { get; init; }
 
     /// <summary>
-    /// Возвращает или инициализирует получает время создания заказ
+    /// Возвращает или инициализирует время создания заказа.
     /// </summary>
     public DateTime CreatedAt { get; init; }
 }

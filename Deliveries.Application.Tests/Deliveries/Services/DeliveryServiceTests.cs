@@ -38,6 +38,7 @@ public class DeliveryServiceTests
     /// <summary>
     /// Проверка создания новой доставки.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task CreateForOrderAsyncWithNewOrderCreatesDelivery()
     {
@@ -72,8 +73,9 @@ public class DeliveryServiceTests
 
 
     /// <summary>
-    /// Проверка создания уже существующего доставки
+    /// Проверяет повторное создание доставки для того же заказа.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task CreateForOrderAsyncWithExistsDelivery()
     {
@@ -98,8 +100,9 @@ public class DeliveryServiceTests
     }
 
     /// <summary>
-    /// Проверка получения существующего заказа
+    /// Проверяет получение существующей доставки.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task GetExistingDeliveryByIdAsync()
     {
@@ -138,8 +141,9 @@ public class DeliveryServiceTests
     }
 
     /// <summary>
-    /// Првоерка получения несуществующено доставки
+    /// Проверяет получение отсутствующей доставки.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task GetNotExistingDeliveryReturnsNull()
     {
@@ -161,6 +165,7 @@ public class DeliveryServiceTests
     /// <summary>
     /// Проверка получения доставок с валидным запросом.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task GetAllAsyncWithValidRequest()
     {
@@ -202,6 +207,7 @@ public class DeliveryServiceTests
     /// <summary>
     /// Проверка получения всех доставок с невалидной пагинацией.
     /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
     [Fact]
     public async Task GetAllAsyncWithNotValidRequestAndThrowsException()
     {

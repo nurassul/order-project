@@ -8,32 +8,32 @@ namespace Orders.Application.Orders.Models;
 public class OrderViewModel
 {
     /// <summary>
-    /// Получает или инициализирует уникальный id заказа.
+    /// Возвращает или инициализирует уникальный id заказа.
     /// </summary>
     public Guid OrderId { get; init; }
 
     /// <summary>
-    /// Получает или инициализирует имя клиента.
+    /// Возвращает или инициализирует имя клиента.
     /// </summary>
     public required string CustomerName { get; init; }
 
     /// <summary>
-    /// Получает или инициализирует адрес электронной почты клиента.
+    /// Возвращает или инициализирует адрес электронной почты клиента.
     /// </summary>
     public required string CustomerEmail { get; init; }
 
     /// <summary>
-    /// Получает или инициализирует общую сумму заказа.
+    /// Возвращает или инициализирует общую сумму заказа.
     /// </summary>
     public decimal TotalAmount { get; init; }
 
     /// <summary>
-    /// Получает или инициализирует дату и время создания заказа в UTC.
+    /// Возвращает или инициализирует дату и время создания заказа в UTC.
     /// </summary>
     public DateTime CreatedAt { get; init; }
 
     /// <summary>
-    ///
+    /// Возвращает или инициализирует текущий статус заказа.
     /// </summary>
     public OrderStatus Status { get; init; }
 }

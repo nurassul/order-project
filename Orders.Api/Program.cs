@@ -1,10 +1,13 @@
 using Common.Abstractions;
+using Common.Application.Pagination;
 using Common.Messaging;
 using FluentValidation;
 using MassTransit;
+using MassTransit.Logging;
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using Orders.Api.ExceptionsHandler;
-using Common.Application.Pagination;
 using Orders.Application.Orders.Models;
 using Orders.Application.Orders.Repositories;
 using Orders.Application.Orders.Services;
@@ -12,8 +15,29 @@ using Orders.Application.Orders.Validators;
 using Orders.Infrastructure.Orders.Messaging.Consumers;
 using Orders.Infrastructure.Orders.Repositories;
 using Orders.Infrastructure.Persistence;
+using Serilog;
+using Serilog.Formatting.Compact;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var serviceName = "Orders.Api";
+
+builder.Services.AddSerilog((_, logger) => logger
+    .Enrich.FromLogContext()
+    .Enrich.WithProperty("ServiceName", serviceName)
+    .WriteTo.Console(new RenderedCompactJsonFormatter()));
+
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService(serviceName))
+    .WithTracing(tracing => tracing
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddEntityFrameworkCoreInstrumentation()
+        .AddSource(DiagnosticHeaders.DefaultListenerName)
+        .AddOtlpExporter(options =>
+        {
+            options.Endpoint = new Uri("http://jaeger:4317");
+        }));
 
 
 builder.Services.AddControllers();
@@ -69,6 +93,7 @@ builder.Services.AddMassTransit(x =>
 });
 
 var app = builder.Build();
+app.UseSerilogRequestLogging();
 
 app.UseExceptionHandler();
 

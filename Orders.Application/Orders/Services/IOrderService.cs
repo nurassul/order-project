@@ -50,7 +50,7 @@ public interface IOrderService
 
 
     /// <summary>
-    /// Удаляет заказ, пока сервис доставки его не зарезервировал.
+    /// Отменяет активный заказ и публикует OrderCancelled при первой отмене.
     /// </summary>
     /// <param name="id">Идентификатор заказа.</param>
     /// <param name="cancellationToken">Токен отмены операции.</param>
@@ -60,21 +60,21 @@ public interface IOrderService
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Резервирует заказ перед созданием доставки. Резерв запрещает удаление заказа.
+    /// Устанавливает резерв, если заказ существует и ещё не отменён.
     /// </summary>
     /// <param name="orderId">Идентификатор заказа.</param>
     /// <param name="cancellationToken">Токен отмены операции.</param>
-    /// <returns><see langword="true"/>, если резерв установлен или уже существовал, <see langword="false"/>, если заказ отсутствует.</returns>
+    /// <returns><see langword="true"/>, если резерв подтверждён, <see langword="false"/>, если заказ отсутствует или отменён.</returns>
     Task<bool> TryReserveDeliveryAsync(Guid orderId, CancellationToken cancellationToken);
 
 
     /// <summary>
-    ///
+    /// Применяет статус из события доставки к заказу в состоянии Created или InDelivery.
     /// </summary>
-    /// <param name="orderId"></param>
-    /// <param name="targetStatus"></param>
-    /// <param name="cancellationToken"></param>
-    /// <returns></returns>
+    /// <param name="orderId">Идентификатор заказа.</param>
+    /// <param name="targetStatus">Статус заказа, соответствующий событию доставки.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
+    /// <returns>Задача обновления статуса заказа.</returns>
     Task ApplyDeliveryStatusAsync(Guid orderId, OrderStatus targetStatus, CancellationToken cancellationToken);
 
     /// <summary>

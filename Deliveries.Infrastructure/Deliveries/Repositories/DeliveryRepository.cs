@@ -48,6 +48,7 @@ public class DeliveryRepository : IDeliveryRepository
             .FirstOrDefaultAsync(delivery => delivery.DeliveryId == deliveryId, cancellationToken);
     }
 
+    /// <inheritdoc />
     public async Task<Delivery?> GetByIdForUpdateAsync(Guid deliveryId,
         CancellationToken cancellationToken)
     {

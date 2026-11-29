@@ -10,7 +10,7 @@ public class OrdersClient
     private HttpClient _httpClient;
 
     /// <summary>
-    /// Инициализирует клиент сервиса заказов.
+    /// Инициализирует новый экземпляр класса <see cref="OrdersClient"/>.
     /// </summary>
     /// <param name="httpClient">HTTP-клиент с базовым адресом Orders API.</param>
     public OrdersClient(HttpClient httpClient)

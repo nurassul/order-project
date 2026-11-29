@@ -25,8 +25,8 @@ public interface IDeliveryService
     /// <summary>
     /// Возвращает страницу моделей доставки.
     /// </summary>
-    /// <param name="cancellationToken">Токен отмены операции.</param>
     /// <param name="request">Параметры пагинации.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
     /// <returns>Задача, результатом которой является страница моделей доставки.</returns>
     Task<PaginatedResult<DeliveryViewModel>> GetAllAsync(PaginatedRequest request, CancellationToken cancellationToken);
 
@@ -39,11 +39,11 @@ public interface IDeliveryService
     Task<DeliveryViewModel?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>
-    ///
+    /// Отменяет доставку заказа в статусе Pending или InTransit.
     /// </summary>
-    /// <param name="orderId"></param>
-    /// <param name="cancellationToken"></param>
-    /// <returns></returns>
+    /// <param name="orderId">Идентификатор заказа.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
+    /// <returns>Задача отмены незавершённой доставки.</returns>
     Task CancelForOrderAsync(Guid orderId, CancellationToken cancellationToken);
 
     /// <summary>
@@ -52,7 +52,7 @@ public interface IDeliveryService
     /// <param name="id">Идентификатор доставки.</param>
     /// <param name="cancellationToken">Токен отмены операции.</param>
     /// <returns>Задача с обновлённой моделью доставки или null, если доставка не найдена.</returns>
-    /// <exception cref="Deliveries.Domain.Exceptions.InvalidDeliveryStatusException">Переход из текущего статуса запрещён.</exception>
+    /// <exception cref="global::Deliveries.Domain.Exceptions.InvalidDeliveryStatusException">Переход из текущего статуса запрещён.</exception>
     Task<DeliveryViewModel?> StartDelivery(Guid id, CancellationToken cancellationToken);
 
     /// <summary>
@@ -61,7 +61,7 @@ public interface IDeliveryService
     /// <param name="id">Идентификатор доставки.</param>
     /// <param name="cancellationToken">Токен отмены операции.</param>
     /// <returns>Задача с обновлённой моделью доставки или null, если доставка не найдена.</returns>
-    /// <exception cref="Deliveries.Domain.Exceptions.InvalidDeliveryStatusException">Переход из текущего статуса запрещён.</exception>
+    /// <exception cref="global::Deliveries.Domain.Exceptions.InvalidDeliveryStatusException">Переход из текущего статуса запрещён.</exception>
     Task<DeliveryViewModel?> ConfirmDelivery(Guid id, CancellationToken cancellationToken);
 
     /// <summary>
@@ -70,6 +70,6 @@ public interface IDeliveryService
     /// <param name="id">Идентификатор доставки.</param>
     /// <param name="cancellationToken">Токен отмены операции.</param>
     /// <returns>Задача с обновлённой моделью доставки или null, если доставка не найдена.</returns>
-    /// <exception cref="Deliveries.Domain.Exceptions.InvalidDeliveryStatusException">Переход из текущего статуса запрещён.</exception>
+    /// <exception cref="global::Deliveries.Domain.Exceptions.InvalidDeliveryStatusException">Переход из текущего статуса запрещён.</exception>
     Task<DeliveryViewModel?> CancelDelivery(Guid id, CancellationToken cancellationToken);
 }
