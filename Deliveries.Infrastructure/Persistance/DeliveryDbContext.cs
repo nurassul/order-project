@@ -41,9 +41,7 @@ public class DeliveryDbContext : DbContext
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         optionsBuilder
-            .UseNpgsql(_configuration.GetConnectionString("DeliveryDb"))
-            .UseLoggerFactory(CreateLoggerFactory())
-            .EnableSensitiveDataLogging();
+            .UseNpgsql(_configuration.GetConnectionString("DeliveryDb"));
     }
 
 
