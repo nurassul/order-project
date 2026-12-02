@@ -18,5 +18,10 @@ public enum OrderCancelResult
     /// <summary>
     /// Доставленный заказ нельзя отменить.
     /// </summary>
-    AlreadyDelivered
+    AlreadyDelivered,
+
+    /// <summary>
+    ///
+    /// </summary>
+    CancellationRequested
 }

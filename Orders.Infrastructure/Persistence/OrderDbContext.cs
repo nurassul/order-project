@@ -34,16 +34,8 @@ public class OrderDbContext : DbContext
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         optionsBuilder
-            .UseNpgsql(_configuration.GetConnectionString("OrdersDb"))
-            .UseLoggerFactory(CreateLoggerFactory())
-            .EnableSensitiveDataLogging();
+            .UseNpgsql(_configuration.GetConnectionString("OrdersDb"));
     }
-
-    /// <summary>
-    /// Создания логгера для DbContext
-    /// </summary>
-    public ILoggerFactory CreateLoggerFactory() =>
-        LoggerFactory.Create(builder => builder.AddConsole());
 
 
     /// <inheritdoc />

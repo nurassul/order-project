@@ -92,7 +92,6 @@ public class OrderRepository : IOrderRepository
     }
 
 
-
     /// <inheritdoc />
     public async Task ApplyDeliveryStatusAsync(
         Guid orderId,
@@ -102,8 +101,10 @@ public class OrderRepository : IOrderRepository
         await _dbContext.Orders
             .Where(order => order.OrderId == orderId
                             && order.Status != targetStatus
-                            && (order.Status == OrderStatus.Created
-                                || order.Status == OrderStatus.InDelivery))
+                            && ((order.Status == OrderStatus.Created || order.Status == OrderStatus.InDelivery)
+                                || (order.Status == OrderStatus.CancellationRequested &&
+                                    (targetStatus == OrderStatus.Cancelled || targetStatus == OrderStatus.Delivered))
+                            ))
             .ExecuteUpdateAsync(
                 setters =>
                     setters.SetProperty(order => order.Status, targetStatus),

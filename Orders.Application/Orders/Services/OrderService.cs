@@ -110,6 +110,25 @@ public class OrderService : IOrderService
                 return OrderCancelResult.NotFound;
             }
 
+            if (order.Status == OrderStatus.CancellationRequested)
+            {
+                await _repository.RollbackTransactionAsync(cancellationToken);
+
+                return OrderCancelResult.CancellationRequested;
+            }
+
+            if (order.RequestCancellation())
+            {
+                await _eventPublisher.PublishAsync(
+                    new OrderCancellationRequested { OrderId = order.OrderId },
+                    cancellationToken);
+
+                await _repository.SaveChangesAsync(cancellationToken);
+                await _repository.CommitTransactionAsync(cancellationToken);
+
+                return OrderCancelResult.CancellationRequested;
+            }
+
             var outcome = order.CancelOrder();
 
             if (outcome == CancelOutcome.AlreadyDelivered)
@@ -147,7 +166,9 @@ public class OrderService : IOrderService
     }
 
     /// <inheritdoc />
-    public Task ApplyDeliveryStatusAsync(Guid orderId, OrderStatus targetStatus,
+    public Task ApplyDeliveryStatusAsync(
+        Guid orderId,
+        OrderStatus targetStatus,
         CancellationToken cancellationToken)
     {
         if (targetStatus != OrderStatus.Delivered && targetStatus != OrderStatus.InDelivery &&

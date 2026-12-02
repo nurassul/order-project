@@ -23,5 +23,10 @@ public enum OrderStatus
     /// <summary>
     /// Заказ отменён.
     /// </summary>
-    Cancelled
+    Cancelled,
+
+    /// <summary>
+    ///
+    /// </summary>
+    CancellationRequested
 }
