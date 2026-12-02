@@ -110,21 +110,22 @@ public class OrderService : IOrderService
                 return OrderCancelResult.NotFound;
             }
 
-            if (order.Status == OrderStatus.Delivered)
+            var outcome = order.CancelOrder();
+
+            if (outcome == CancelOutcome.AlreadyDelivered)
             {
                 await _repository.RollbackTransactionAsync(cancellationToken);
 
                 return OrderCancelResult.AlreadyDelivered;
             }
 
-            if (order.Status == OrderStatus.Cancelled)
+            if (outcome == CancelOutcome.AlreadyCancelled)
             {
                 await _repository.RollbackTransactionAsync(cancellationToken);
 
                 return OrderCancelResult.Cancelled;
             }
 
-            order.Status = OrderStatus.Cancelled;
             await _eventPublisher.PublishAsync(new OrderCancelled { OrderId = order.OrderId }, cancellationToken);
 
             await _repository.SaveChangesAsync(cancellationToken);

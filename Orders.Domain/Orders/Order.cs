@@ -34,10 +34,30 @@ public class Order
     /// <summary>
     /// Возвращает или задает текущий статус заказа.
     /// </summary>
-    public OrderStatus Status { get; set; }
+    public OrderStatus Status { get; set; } = OrderStatus.Delivered;
 
     /// <summary>
     /// Возвращает или задает значение, показывающее, получал ли сервис доставки резерв по этому заказу.
     /// </summary>
     public bool DeliveryReserved { get; set; }
+
+
+    /// <summary>
+    ///
+    /// </summary>
+    public CancelOutcome CancelOrder()
+    {
+        if (Status == OrderStatus.Delivered)
+        {
+            return CancelOutcome.AlreadyDelivered;
+        }
+
+        if (Status == OrderStatus.Cancelled)
+        {
+            return CancelOutcome.AlreadyCancelled;
+        }
+
+        Status = OrderStatus.Cancelled;
+        return CancelOutcome.CancelledNow;
+    }
 }

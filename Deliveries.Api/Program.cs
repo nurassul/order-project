@@ -53,14 +53,7 @@ builder.Services.AddHttpClient<OrdersClient>(client => client.BaseAddress = new 
 builder.Services.AddScoped<IValidator<PaginatedRequest>, PaginatedRequestValidator>();
 builder.Services.AddScoped<IEventPublisher, MassTransitEventPublisher>();
 
-var deliveryConnectionString = builder.Configuration.GetConnectionString("DeliveryDb");
-if (deliveryConnectionString == null)
-{
-    throw new InvalidOperationException("Не задана подключения DeliveryDb");
-}
-
-builder.Services.AddDbContext<DeliveryDbContext>(options =>
-    options.UseNpgsql(deliveryConnectionString));
+builder.Services.AddDbContext<DeliveryDbContext>();
 
 
 builder.Services.AddExceptionHandler<ValidationExceptionHandler>();

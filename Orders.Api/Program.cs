@@ -22,11 +22,13 @@ var builder = WebApplication.CreateBuilder(args);
 
 var serviceName = "Orders.Api";
 
+// Конфигурация Serilog
 builder.Services.AddSerilog((_, logger) => logger
     .Enrich.FromLogContext()
     .Enrich.WithProperty("ServiceName", serviceName)
     .WriteTo.Console(new RenderedCompactJsonFormatter()));
 
+// Конфигурация OpenTelemetry
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService(serviceName))
     .WithTracing(tracing => tracing
@@ -49,9 +51,7 @@ builder.Services.AddScoped<IValidator<OrderUpsertModel>, OrderUpsertModelValidat
 builder.Services.AddScoped<IValidator<PaginatedRequest>, PaginatedRequestValidator>();
 builder.Services.AddScoped<IEventPublisher, MassTransitEventPublisher>();
 
-builder.Services.AddDbContext<OrderDbContext>(options =>
-    options.UseNpgsql(
-        builder.Configuration.GetConnectionString("OrdersDb")));
+builder.Services.AddDbContext<OrderDbContext>();
 
 builder.Services.AddExceptionHandler<ValidationExceptionHandler>();
 builder.Services.AddProblemDetails();
