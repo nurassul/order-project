@@ -1,8 +1,8 @@
 using Common.Abstractions;
+using Common.Application.Pagination;
 using FluentAssertions;
 using FluentValidation;
 using NSubstitute;
-using Common.Application.Pagination;
 using Orders.Application.Orders.Models;
 using Orders.Application.Orders.Repositories;
 using Orders.Application.Orders.Services;
@@ -199,11 +199,25 @@ public class OrderServiceTests
 
         var result = await _orderService.CancelOrderByIdAsync(order.OrderId, CancellationToken.None);
 
-        result.Should().Be(OrderCancelResult.AlreadyDelivered);
-        order.Status.Should().Be(OrderStatus.Delivered);
-        _orderRepository.DidNotReceive().Remove(Arg.Any<Order>());
-        await _orderRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
-        await _eventPublisher.DidNotReceive().PublishAsync(Arg.Any<OrderCancelled>(), Arg.Any<CancellationToken>());
+        result
+            .Should()
+            .Be(OrderCancelResult.AlreadyDelivered);
+
+        order
+            .Status
+            .Should()
+            .Be(OrderStatus.Delivered);
+
+        _orderRepository
+            .DidNotReceive()
+            .Remove(Arg.Any<Order>());
+
+        await _orderRepository
+            .DidNotReceive()
+            .SaveChangesAsync(Arg.Any<CancellationToken>());
+        await _eventPublisher
+            .DidNotReceive()
+            .PublishAsync(Arg.Any<OrderCancelled>(), Arg.Any<CancellationToken>());
     }
 
 

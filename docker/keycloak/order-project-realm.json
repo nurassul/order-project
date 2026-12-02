@@ -71,7 +71,7 @@
             "multivalued": "true",
             "access.token.claim": "true"
           }
-        }
+        } 
       ]
     }
   ]
