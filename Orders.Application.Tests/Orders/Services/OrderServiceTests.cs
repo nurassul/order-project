@@ -148,7 +148,6 @@ public class OrderServiceTests
     /// <returns>Задача выполнения проверки.</returns>
     [Theory]
     [InlineData(OrderStatus.Created)]
-    [InlineData(OrderStatus.InDelivery)]
     public async Task CancelOrderTwiceSavesAndPublishesOnce(OrderStatus initialStatus)
     {
         var orderId = Guid.NewGuid();

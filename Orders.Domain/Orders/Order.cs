@@ -34,7 +34,7 @@ public class Order
     /// <summary>
     /// Возвращает или задает текущий статус заказа.
     /// </summary>
-    public OrderStatus Status { get; set; } = OrderStatus.Delivered;
+    public OrderStatus Status { get; set; } = OrderStatus.Created;
 
     /// <summary>
     /// Возвращает или задает значение, показывающее, получал ли сервис доставки резерв по этому заказу.
@@ -59,5 +59,19 @@ public class Order
 
         Status = OrderStatus.Cancelled;
         return CancelOutcome.CancelledNow;
+    }
+
+    /// <summary>
+    ///
+    /// </summary>
+    public bool RequestCancellation()
+    {
+        if (Status != OrderStatus.InDelivery)
+        {
+            return false;
+        }
+
+        Status = OrderStatus.CancellationRequested;
+        return true;
     }
 }

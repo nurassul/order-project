@@ -139,6 +139,8 @@ public class OrderController : ControllerBase
                 return Conflict();
             case OrderCancelResult.NotFound:
                 return NotFound();
+            case OrderCancelResult.CancellationRequested:
+                return Accepted();
             default:
                 throw new InvalidOperationException("Неожиданное значение");
         }

@@ -27,6 +27,7 @@ public interface IDeliveryRepository
     /// <returns>Задача, результатом которой является доставка или null, если она не найдена.</returns>
     Task<Delivery?> GetByIdAsync(Guid deliveryId, CancellationToken cancellationToken);
 
+
     /// <summary>
     /// Читает запись и блокирует её до завершения текущей транзакции.
     /// </summary>
@@ -34,6 +35,15 @@ public interface IDeliveryRepository
     /// <param name="cancellationToken">Токен отмены операции.</param>
     /// <returns>Запись или <see langword="null"/>, если она отсутствует.</returns>
     Task<Delivery?> GetByIdForUpdateAsync(Guid deliveryId, CancellationToken cancellationToken);
+
+
+    /// <summary>
+    ///
+    /// </summary>
+    /// <param name="orderId"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns></returns>
+    Task<Delivery?> GetByOrderIdForUpdateAsync(Guid orderId, CancellationToken cancellationToken);
 
 
     /// <summary>

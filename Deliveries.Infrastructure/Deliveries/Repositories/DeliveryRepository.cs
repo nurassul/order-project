@@ -62,6 +62,19 @@ public class DeliveryRepository : IDeliveryRepository
             .SingleOrDefaultAsync(cancellationToken);
     }
 
+    /// <inheritdoc />
+    public async Task<Delivery?> GetByOrderIdForUpdateAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        if (_transaction == null)
+        {
+            throw new InvalidOperationException("Для чтения с блокировкой необходимо начать транзакцию.");
+        }
+
+        return await _dbContext.Deliveries
+            .FromSql($"SELECT * FROM \"Deliveries\" WHERE \"OrderId\" = {orderId} FOR UPDATE ")
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
 
     /// <inheritdoc />
     public async Task<PaginatedResult<DeliveryViewModel>> GetAllAsync(PaginatedRequest request,
