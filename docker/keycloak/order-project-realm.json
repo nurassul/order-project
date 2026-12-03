@@ -1,6 +1,12 @@
 ﻿{
   "realm": "order-project",
   "enabled": true,
+  "registrationAllowed" : true,
+  "groups": [{
+    "name": "customers",
+    "realmRoles": ["customer"]
+  }],
+  "defaultGroups": ["/customers"],
   "roles": {
     "realm": [
       {
