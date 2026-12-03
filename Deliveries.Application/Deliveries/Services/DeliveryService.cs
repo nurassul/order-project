@@ -195,47 +195,36 @@ public class DeliveryService : IDeliveryService
         }
     }
 
+    /// <inheritdoc />
     public async Task HandleCancellationRequestAsync(Guid orderId, CancellationToken cancellationToken)
     {
-        await _deliveryRepository.BeginTransactionAsync(cancellationToken);
+        var delivery = await _deliveryRepository.GetByOrderIdForUpdateAsync(orderId, cancellationToken);
 
-        try
+        if (delivery is null)
         {
-            var delivery = await _deliveryRepository.GetByOrderIdForUpdateAsync(orderId, cancellationToken);
-
-            if (delivery is null)
-            {
-                await _deliveryRepository.RollbackTransactionAsync(cancellationToken);
-                return;
-            }
-
-            if (delivery.Status == DeliveryStatus.Pending || delivery.Status == DeliveryStatus.InTransit)
-            {
-                delivery.CancelDelivery();
-            }
-
-            if (delivery.Status == DeliveryStatus.Delivered)
-            {
-                await _eventPublisher.PublishAsync(
-                    new DeliveryCompleted { OrderId = delivery.OrderId },
-                    cancellationToken);
-            }
-
-            if (delivery.Status == DeliveryStatus.Cancelled)
-            {
-                await _eventPublisher.PublishAsync(
-                    new DeliveryCancelled { OrderId = delivery.OrderId },
-                    cancellationToken);
-            }
-
-            await _deliveryRepository.SaveChangesAsync(cancellationToken);
-            await _deliveryRepository.CommitTransactionAsync(cancellationToken);
+            return;
         }
-        catch
+
+        if (delivery.Status == DeliveryStatus.Pending || delivery.Status == DeliveryStatus.InTransit)
         {
-            await _deliveryRepository.RollbackTransactionAsync(CancellationToken.None);
-            throw;
+            delivery.CancelDelivery();
         }
+
+        if (delivery.Status == DeliveryStatus.Delivered)
+        {
+            await _eventPublisher.PublishAsync(
+                new DeliveryCompleted { OrderId = delivery.OrderId },
+                cancellationToken);
+        }
+
+        if (delivery.Status == DeliveryStatus.Cancelled)
+        {
+            await _eventPublisher.PublishAsync(
+                new DeliveryCancelled { OrderId = delivery.OrderId },
+                cancellationToken);
+        }
+
+        await _deliveryRepository.SaveChangesAsync(cancellationToken);
     }
 
 

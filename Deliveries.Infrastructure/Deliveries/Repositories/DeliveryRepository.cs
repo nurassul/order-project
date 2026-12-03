@@ -65,7 +65,7 @@ public class DeliveryRepository : IDeliveryRepository
     /// <inheritdoc />
     public async Task<Delivery?> GetByOrderIdForUpdateAsync(Guid orderId, CancellationToken cancellationToken)
     {
-        if (_transaction == null)
+        if (_dbContext.Database.CurrentTransaction is null)
         {
             throw new InvalidOperationException("Для чтения с блокировкой необходимо начать транзакцию.");
         }

@@ -16,7 +16,7 @@ public class OrderDbContext : DbContext
     /// <summary>
     /// Инициализирует новый экземпляр класса <see cref="OrderDbContext"/>.
     /// </summary>
-    /// <param name="configuration"></param>
+    /// <param name="configuration">Конфигурация подключения к базе данных.</param>
     public OrderDbContext(IConfiguration configuration)
     {
         _configuration = configuration;
@@ -30,7 +30,7 @@ public class OrderDbContext : DbContext
     /// <summary>
     /// Конфигурация DbContext инкапсулированная.
     /// </summary>
-    /// <param name="optionsBuilder"></param>
+    /// <param name="optionsBuilder">Построитель параметров контекста базы данных.</param>
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         optionsBuilder

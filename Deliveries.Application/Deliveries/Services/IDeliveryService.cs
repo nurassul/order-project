@@ -75,10 +75,10 @@ public interface IDeliveryService
 
 
     /// <summary>
-    ///
+    /// Отменяет незавершённую доставку и публикует итоговый статус найденной доставки.
     /// </summary>
-    /// <param name="orderId"></param>
-    /// <param name="cancellationToken"></param>
-    /// <returns></returns>
+    /// <param name="orderId">Идентификатор заказа.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
+    /// <returns>Задача обработки запроса на отмену.</returns>
     Task HandleCancellationRequestAsync(Guid orderId, CancellationToken cancellationToken);
 }

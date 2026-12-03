@@ -116,11 +116,12 @@ public class OrderController : ControllerBase
     }
 
     /// <summary>
-    /// Отменяет заказ в состоянии Created или InDelivery.
+    /// Отменяет созданный заказ или запрашивает отмену заказа, переданного в доставку.
     /// </summary>
     /// <param name="id">Идентификатор заказа.</param>
     /// <param name="cancellationToken">Токен отмены HTTP-запроса.</param>
     /// <returns>Результат отмены заказа.</returns>
+    /// <response code="202">Отмена запрошена. Ожидается итоговый статус доставки.</response>
     /// <response code="204">Заказ отменён или уже был отменён.</response>
     /// <response code="404">Заказ не найден.</response>
     /// <response code="409">Заказ уже доставлен.</response>

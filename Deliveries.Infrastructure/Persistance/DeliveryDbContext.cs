@@ -18,6 +18,7 @@ public class DeliveryDbContext : DbContext
     /// <summary>
     /// Инициализирует новый экземпляр класса <see cref="DeliveryDbContext"/>.
     /// </summary>
+    /// <param name="configuration">Конфигурация подключения к базе данных.</param>
     public DeliveryDbContext(IConfiguration configuration)
     {
         _configuration = configuration;
@@ -29,15 +30,16 @@ public class DeliveryDbContext : DbContext
     public DbSet<Delivery> Deliveries => Set<Delivery>();
 
     /// <summary>
-    /// Создания логгера для DbContext
+    /// Создаёт фабрику логгеров с выводом в консоль.
     /// </summary>
+    /// <returns>Фабрика логгеров для контекста базы данных.</returns>
     public ILoggerFactory CreateLoggerFactory() =>
         LoggerFactory.Create(builder => builder.AddConsole());
 
     /// <summary>
-    /// Конфигурация DbContext инкапсулированная.
+    /// Настраивает подключение к базе данных доставок.
     /// </summary>
-    /// <param name="optionsBuilder"></param>
+    /// <param name="optionsBuilder">Построитель параметров контекста базы данных.</param>
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         optionsBuilder
