@@ -101,6 +101,7 @@ builder.Services.AddMassTransit(x =>
             endpoint.ConfigureConsumer<OrderCancelledConsumer>(context);
         });
 
+
         cfg.ReceiveEndpoint("delivery-order-try-cancel", endpoint =>
         {
             endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);

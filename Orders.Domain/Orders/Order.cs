@@ -43,8 +43,9 @@ public class Order
 
 
     /// <summary>
-    ///
+    /// Отменяет заказ, если он ещё не доставлен и не отменён.
     /// </summary>
+    /// <returns>Результат попытки отмены заказа.</returns>
     public CancelOutcome CancelOrder()
     {
         if (Status == OrderStatus.Delivered)
@@ -62,8 +63,9 @@ public class Order
     }
 
     /// <summary>
-    ///
+    /// Переводит заказ из InDelivery в CancellationRequested.
     /// </summary>
+    /// <returns><see langword="true"/>, если статус заказа изменился.</returns>
     public bool RequestCancellation()
     {
         if (Status != OrderStatus.InDelivery)

@@ -50,7 +50,9 @@ public interface IOrderService
 
 
     /// <summary>
-    /// Отменяет активный заказ и публикует OrderCancelled при первой отмене.
+    /// Для Created отменяет заказ и публикует OrderCancelled.
+    /// Для InDelivery публикует OrderCancellationRequested и возвращает CancellationRequested.
+    /// Повторный запрос до ответа службы доставки возвращает тот же результат без публикации.
     /// </summary>
     /// <param name="id">Идентификатор заказа.</param>
     /// <param name="cancellationToken">Токен отмены операции.</param>
@@ -70,6 +72,7 @@ public interface IOrderService
 
     /// <summary>
     /// Применяет статус из события доставки к заказу в состоянии Created или InDelivery.
+    /// Для CancellationRequested принимает только Delivered или Cancelled.
     /// </summary>
     /// <param name="orderId">Идентификатор заказа.</param>
     /// <param name="targetStatus">Статус заказа, соответствующий событию доставки.</param>

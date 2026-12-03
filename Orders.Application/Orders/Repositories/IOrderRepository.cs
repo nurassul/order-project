@@ -58,6 +58,7 @@ public interface IOrderRepository
 
     /// <summary>
     /// Применяет статус из события доставки к заказу в состоянии Created или InDelivery.
+    /// Для CancellationRequested принимает только Delivered или Cancelled.
     /// </summary>
     /// <param name="orderId">Идентификатор заказа.</param>
     /// <param name="targetStatus">Статус заказа, соответствующий событию доставки.</param>

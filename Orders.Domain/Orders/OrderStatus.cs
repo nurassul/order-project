@@ -26,7 +26,7 @@ public enum OrderStatus
     Cancelled,
 
     /// <summary>
-    ///
+    /// Отмена запрошена. Ожидается итоговый статус доставки.
     /// </summary>
     CancellationRequested
 }

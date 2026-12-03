@@ -38,11 +38,11 @@ public interface IDeliveryRepository
 
 
     /// <summary>
-    ///
+    /// Находит доставку по идентификатору заказа и блокирует строку до завершения текущей транзакции.
     /// </summary>
-    /// <param name="orderId"></param>
-    /// <param name="cancellationToken"></param>
-    /// <returns></returns>
+    /// <param name="orderId">Идентификатор заказа.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
+    /// <returns>Доставка или <see langword="null"/>, если она не найдена.</returns>
     Task<Delivery?> GetByOrderIdForUpdateAsync(Guid orderId, CancellationToken cancellationToken);
 
 

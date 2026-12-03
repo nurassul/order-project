@@ -21,7 +21,7 @@ public enum OrderCancelResult
     AlreadyDelivered,
 
     /// <summary>
-    ///
+    /// Запрос на отмену принят или уже ожидает ответа службы доставки.
     /// </summary>
     CancellationRequested
 }
