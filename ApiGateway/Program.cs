@@ -38,11 +38,18 @@ builder.Services.AddAuthentication("Bearer")
         options.TokenValidationParameters.ValidIssuer = "http://localhost:8180/realms/order-project";
         options.Audience = "orders-api";
         options.RequireHttpsMetadata = false;
+        options.MapInboundClaims = false;
     });
 builder.Services.AddOcelot(builder.Configuration);
 
 var app = builder.Build();
 app.UseSerilogRequestLogging();
+
+app.Use(async (context, next) =>
+{
+    context.Request.Headers.Remove("X-User-Id");
+    await next(context);
+});
 
 await app.UseOcelot();
 

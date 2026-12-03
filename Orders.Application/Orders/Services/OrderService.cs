@@ -61,13 +61,17 @@ public class OrderService : IOrderService
     /// <inheritdoc />
     public async Task<OrderViewModel> CreateOrderAsync(
         OrderUpsertModel request,
+        Guid authorId,
         CancellationToken cancellationToken)
     {
         await _validator.ValidateAndThrowAsync(request, cancellationToken);
 
+
+
         var order = new Order
         {
             OrderId = Guid.NewGuid(),
+            AuthorId = authorId,
             CustomerName = request.CustomerName,
             CustomerEmail = request.CustomerEmail,
             TotalAmount = request.TotalAmount,

@@ -18,6 +18,9 @@
     {
       "UpstreamPathTemplate": "/api/orders",
       "UpstreamHttpMethod": ["POST"],
+      "AddHeadersToRequest": {
+        "X-User-Id" : "Claims[sub] > value"
+      },
       "DownstreamPathTemplate": "/api/orders",
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [
