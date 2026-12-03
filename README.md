@@ -44,7 +44,7 @@ docker compose config --quiet
 docker compose up -d --build
 ~~~
 
-Первая команда проверяет конфигурацию без вывода значений переменных.
+Первая команда проверяет конфигурацию без вывода значений переменных. При первой сборке Docker скачивает образы .NET SDK и ASP.NET. Для повторного запуска готовых образов достаточно `docker compose up -d`. После изменения кода можно пересобрать отдельный сервис, например `docker compose up -d --build order-service`.
 
 ### 3. Дождаться готовности
 
@@ -55,7 +55,7 @@ docker compose logs -f order-service delivery-service api-gateway keycloak
 
 Миграции применяются автоматически при старте обоих API. В логах Delivery дождаться подключения MassTransit к очередям `delivery-orders` и `delivery-orders-recovery`. Ctrl+C завершает просмотр логов, но не останавливает контейнеры.
 
-Перед первым POST дождаться подключения обоих сервисов к RabbitMQ, включая очереди `order-delivery-events` и `delivery-order-cancellations`. Также дождаться запуска Delivery и появления очереди delivery-orders в RabbitMQ: события, опубликованные до создания очереди и её привязок, не сохраняются для будущего consumer.
+Перед первым POST убедиться, что оба сервиса подключились к RabbitMQ и появились очереди `delivery-orders`, `order-delivery-events`, `delivery-order-cancellations` и `delivery-order-try-cancel`. События, опубликованные до создания очереди и её привязок, не сохраняются для будущего обработчика.
 
 Открыть [настройки realm order-project](http://localhost:8180/realms/order-project/.well-known/openid-configuration). Когда Keycloak готов, страница вернёт JSON с полем `issuer`. Запросы к заказам и доставкам через Gateway без токена вернут `401`.
 
@@ -79,16 +79,18 @@ HTTP-порты Orders и Delivery наружу не опубликованы. �
 
 Вход в [панель RabbitMQ](http://localhost:15672) — RABBITMQ_USERNAME и RABBITMQ_PASSWORD из .env.
 
-## Keycloak и вход через Postman
+## Регистрация и вход через Keycloak
 
 При первом запуске Keycloak импортирует realm `order-project`, клиент `orders-postman` и двух тестовых пользователей. У `customer1` роль `customer`, у `courier1` — `courier`. Пароль каждого пользователя указан в его записи в `users → credentials → value`. Для входа в админку используются `KEYCLOAK_ADMIN_USERNAME` и `KEYCLOAK_ADMIN_PASSWORD` из `.env`. [Файл realm с тестовыми пользователями](docker/keycloak/order-project-realm.json) · [Админка](http://localhost:8180/admin/)
+
+### Настройка Postman
 
 В Postman открыть запрос, выбрать **Authorization → OAuth 2.0 → Configure New Token** и заполнить поля.
 
 | Поле | Значение |
 | --- | --- |
 | Grant Type | Authorization Code (With PKCE) |
-| Authorize using browser | Снять галочку, чтобы задать Callback URL вручную |
+| Authorize using browser | Включить для входа через браузер |
 | Callback URL | `https://oauth.pstmn.io/v1/browser-callback` |
 | Auth URL | `http://localhost:8180/realms/order-project/protocol/openid-connect/auth` |
 | Access Token URL | `http://localhost:8180/realms/order-project/protocol/openid-connect/token` |
@@ -97,13 +99,33 @@ HTTP-порты Orders и Delivery наружу не опубликованы. �
 | Code Challenge Method | SHA-256 |
 | Scope | `openid` |
 
-Нажать **Get New Access Token**, войти как `customer1` и нажать **Use Token**. Отправить `GET http://localhost:8989/api/orders`. С действующим access token ожидается `200 OK`, с **No Auth** — `401 Unauthorized`. Если Postman показывает `Invalid parameter: redirect_uri`, сверить Callback URL с таблицей целиком, включая окончание `/browser-callback`.
+### Зарегистрировать покупателя
+
+1. Нажать **Get New Access Token**. На странице входа Keycloak выбрать **Register**. Если браузер автоматически входит в прежний аккаунт, сначала выйти из него.
+2. Заполнить форму и подтвердить регистрацию. Keycloak добавит пользователя в группу `/customers`. Участники группы наследуют роль `customer`. Роль `courier` назначает администратор.
+3. Вернуться в Postman, нажать **Use Token** и отправить `GET http://localhost:8989/api/orders`. С действующим access token ожидается `200 OK`, с **No Auth** — `401 Unauthorized`.
+
+Для входа с готовым аккаунтом на первом шаге ввести логин и пароль `customer1` или `courier1`. Если Postman показывает `Invalid parameter: redirect_uri`, сверить Callback URL с таблицей целиком, включая окончание `/browser-callback`.
+
+### Права и автор заказа
 
 Для проверки роли создать заказ и найти его доставку по инструкции ниже. Отправить `PATCH http://localhost:8989/api/deliveries/{deliveryId}/start` с токеном `customer1` — ожидается `403 Forbidden`. Получить новый токен под `courier1`, нажать **Use Token** и повторить запрос для той же доставки в статусе `Pending` — ожидается `200 OK` и статус `InTransit`. Маршруты `confirm` и `cancel` также требуют роль `courier`.
 
-Gateway проверяет подпись, издателя и аудиторию `orders-api` в access token. Для управления доставкой Ocelot проверяет роль `courier` в поле `app_role`. Данные клиента в заказе берутся из тела запроса. Идентификатор автора заказа из JWT сейчас не сохраняется.
+Gateway проверяет подпись, издателя и аудиторию `orders-api` в access token. Для управления доставкой Ocelot проверяет роль `courier` в поле `app_role`. Операции с заказами доступны и покупателю, и курьеру. Проверки владельца заказа сейчас нет.
 
-На существующем томе Keycloak пропускает импорт уже созданного realm. Если после обновления проекта в новом access token отсутствует `app_role`, сверить мапперы клиента `orders-postman` в админке с файлом realm. После изменения мапперов получить новый токен.
+При `POST /api/orders` Gateway удаляет присланный клиентом заголовок `X-User-Id` и заполняет его значением `sub` из проверенного токена. Orders сохраняет этот ID в `AuthorId`. Поля `customerName` и `customerEmail` берутся из тела запроса. У двух заказов одного пользователя разные `OrderId` и одинаковый `AuthorId`.
+
+### Если ссылка Register отсутствует
+
+Регистрация, группы, роли и клиент настроены в одном [файле realm](docker/keycloak/order-project-realm.json). Compose подключает его к Keycloak при запуске. Если realm `order-project` уже есть в PostgreSQL, Keycloak пропускает импорт даже после пересборки образов.
+
+Чтобы включить регистрацию в существующем realm и сохранить данные, открыть [админку Keycloak](http://localhost:8180/admin/), выбрать `order-project` и выполнить три шага.
+
+1. В **Realm settings → Login** включить **User registration**.
+2. В **Groups** создать группу `customers`, если её ещё нет, и через **Role mapping** назначить ей роль realm `customer`.
+3. В **Realm settings → User registration → Default groups** добавить `/customers`.
+
+Если в новом access token отсутствует `app_role`, сверить мапперы клиента `orders-postman` с файлом realm. После изменения ролей или мапперов получить новый токен.
 
 ## Проверка заказа и доставки
 
@@ -120,7 +142,15 @@ Content-Type: application/json
 }
 ~~~
 
-Ожидается 201 Created. Сохранить orderId из ответа.
+Ожидается `201 Created`. Сохранить `orderId` из ответа. Для проверки автора выполнить запрос в базе `db_orders`, подставив полученный ID.
+
+~~~sql
+SELECT "OrderId", "AuthorId"
+FROM "Orders"
+WHERE "OrderId" = '<orderId>';
+~~~
+
+Значение `AuthorId` должно совпасть с `sub` покупателя. Для заказов, созданных до миграции `AddOrderAuthorId`, в этом поле будет нулевой GUID.
 
 Доставка создаётся асинхронно и может появиться чуть позже ответа на POST. В логах delivery-service будет «Создана доставка ... для заказа ...».
 
@@ -146,7 +176,7 @@ GET http://localhost:8989/api/deliveries/{deliveryId}
 | GET | /api/orders/{id} | Заказ по ID |
 | POST | /api/orders | Создать заказ |
 | PUT | /api/orders/{id} | Изменить заказ |
-| PATCH | /api/orders/{id}/cancel | Отменить заказ |
+| PATCH | /api/orders/{id}/cancel | Отменить заказ (`204`) или запросить отмену доставки (`202`) |
 | GET | /api/deliveries?page=1&pageSize=10 | Страница доставок |
 | GET | /api/deliveries/{id} | Доставка по ID |
 | PATCH | /api/deliveries/{id}/start | Начать доставку |
@@ -167,7 +197,8 @@ GET http://localhost:8989/api/deliveries/{deliveryId}
 | Начать доставку | `DeliveryStarted` | Заказ переходит в `InDelivery` (1) |
 | Подтвердить доставку в пути | `DeliveryCompleted` | Заказ переходит в `Delivered` (2) |
 | Отменить доставку | `DeliveryCancelled` | Активный заказ переходит в `Cancelled` (3) |
-| Отменить активный заказ | `OrderCancelled` | Доставка в статусе `Pending` или `InTransit` переходит в `Cancelled` (3) |
+| Отменить заказ в `Created` | `OrderCancelled` | Deliveries отменяет незавершённую доставку |
+| Запросить отмену заказа в `InDelivery` | `OrderCancellationRequested` | Deliveries отвечает событием `DeliveryCancelled` или `DeliveryCompleted` |
 
 **Проверка завершения доставки**
 
@@ -183,13 +214,27 @@ GET http://localhost:8989/api/deliveries/{deliveryId}
 
 Если заказ отменили, пока `OrderCreated` ещё в очереди, внутренний запрос резерва вернёт `404`, и Deliveries пропустит создание доставки. Обработчик проверяет резерв также после создания, чтобы отменить доставку при отмене заказа между двумя проверками.
 
-При одновременном подтверждении доставки и отмене заказа каждый сервис фиксирует статус в собственной базе. Позднее событие не меняет терминальный статус, поэтому в этой гонке возможна пара `Cancelled` у заказа и `Delivered` у доставки.
+**Отмена заказа в пути и одновременное подтверждение курьером**
+
+1. Начать доставку и дождаться `InDelivery` (1) у заказа.
+2. Вызвать `PATCH /api/orders/{orderId}/cancel`. Orders вернёт `202 Accepted` и перейдёт в `CancellationRequested` (4). Пока ответ Deliveries в пути, повторный запрос вернёт `202` без повторной публикации.
+3. Проверить результат через `GET /api/orders/{orderId}` и `GET /api/deliveries/{deliveryId}`. Промежуточный статус `4` может смениться до первого GET.
+
+Обработчик отмены и операция `confirm` блокируют одну строку доставки через `FOR UPDATE`. Если отмена прошла первой, обе записи получают `Cancelled` (3), а курьер получает `409 Conflict`. Если курьер успел подтвердить доставку, обе записи получают `Delivered` (2). В состоянии `CancellationRequested` Orders принимает только эти два конечных результата.
 
 ## RabbitMQ и Outbox
 
 Orders использует EF Core Bus Outbox MassTransit: заказ и исходящее сообщение сохраняются одним SaveChangesAsync в одной транзакции. Фоновый отправитель публикует сообщение в RabbitMQ.
 
-В Deliveries изменение статуса и исходящее событие сохраняются в одной транзакции через EF Core Bus Outbox. Orders принимает три события доставки одним обработчиком в очереди `order-delivery-events`. Deliveries принимает отмену заказа в `delivery-order-cancellations`. На этих двух очередях включён EF Consumer Outbox с Inbox для защиты от повторной обработки сообщения.
+В Deliveries изменение статуса через HTTP и исходящее событие сохраняются в одной транзакции через EF Core Bus Outbox. Для входящих сообщений на следующих очередях включён EF Consumer Outbox с Inbox для защиты от повторной обработки.
+
+| Очередь | События |
+| --- | --- |
+| `order-delivery-events` | `DeliveryStarted`, `DeliveryCompleted`, `DeliveryCancelled` |
+| `delivery-order-cancellations` | `OrderCancelled` |
+| `delivery-order-try-cancel` | `OrderCancellationRequested` |
+
+При обработке запроса отмены транзакцией управляет MassTransit. Обработчик читает доставку с блокировкой, сохраняет результат и ответное событие в этой транзакции.
 
 Лог «Подготовлено событие OrderCreated» появляется до сохранения. Он не подтверждает коммит или отправку в брокер. Ответ 201 означает сохранение заказа и сообщения Outbox, но не завершение обработки в Delivery.
 
