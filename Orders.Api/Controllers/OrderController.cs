@@ -79,9 +79,15 @@ public class OrderController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<OrderViewModel>> CreateOrder(
         [FromBody] OrderUpsertModel request,
+        [FromHeader(Name = "X-User-Id")] Guid? authorId,
         CancellationToken cancellationToken)
     {
-        var order = await _orderService.CreateOrderAsync(request, cancellationToken);
+        if (authorId is null || authorId == Guid.Empty)
+        {
+            return Conflict();
+        }
+
+        var order = await _orderService.CreateOrderAsync(request, authorId.Value, cancellationToken);
 
         return CreatedAtAction(
             nameof(GetOrderById),

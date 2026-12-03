@@ -45,6 +45,7 @@ public class OrderServiceTests
     [Fact]
     public async Task CreateOrderAsyncWithValidRequestAddsAndSavesOrder()
     {
+        var authorId = Guid.NewGuid();
         var order = new OrderUpsertModel
         {
             CustomerName = "Test",
@@ -53,7 +54,7 @@ public class OrderServiceTests
         };
 
 
-        var res = await _orderService.CreateOrderAsync(order, CancellationToken.None);
+        var res = await _orderService.CreateOrderAsync(order, authorId, CancellationToken.None);
 
         res.CustomerName.Should()
             .Be(order.CustomerName);
@@ -97,6 +98,7 @@ public class OrderServiceTests
     [Fact]
     public async Task CreateOrderAsyncWithInvalidRequestDoesNotSaveOrder()
     {
+        var authorId = Guid.NewGuid();
         var order = new OrderUpsertModel
         {
             CustomerName = "Test",
@@ -104,7 +106,7 @@ public class OrderServiceTests
             TotalAmount = 0,
         };
 
-        Func<Task> action = () => _orderService.CreateOrderAsync(order, CancellationToken.None);
+        Func<Task> action = () => _orderService.CreateOrderAsync(order, authorId, CancellationToken.None);
 
         await action.Should()
             .ThrowAsync<ValidationException>();

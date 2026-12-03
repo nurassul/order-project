@@ -11,6 +11,11 @@ public class Order
     public Guid OrderId { get; set; }
 
     /// <summary>
+    /// Возвращает или задает уникальный id создателя заказа.
+    /// </summary>
+    public Guid AuthorId { get; set; }
+
+    /// <summary>
     /// Возвращает или задает имя клиента.
     /// </summary>
     public required string CustomerName { get; set; }

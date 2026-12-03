@@ -46,6 +46,7 @@ public interface IOrderService
     /// </exception>
     Task<OrderViewModel> CreateOrderAsync(
         OrderUpsertModel request,
+        Guid authorId,
         CancellationToken cancellationToken);
 
 
