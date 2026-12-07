@@ -39,6 +39,7 @@ public class OrdersPageSpec : Specification<Order, OrderViewModel>
         Query.Select(order => new OrderViewModel
         {
             OrderId = order.OrderId,
+            AuthorId = order.AuthorId,
             CustomerName = order.CustomerName,
             CustomerEmail = order.CustomerEmail,
             TotalAmount = order.TotalAmount,
