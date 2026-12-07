@@ -111,14 +111,19 @@ public class OrderController : ControllerBase
         [FromBody] OrderUpsertModel request,
         CancellationToken cancellationToken)
     {
-        var order = await _orderService.UpdateOrderAsync(id, request, cancellationToken);
+        var updateResult = await _orderService.UpdateOrderAsync(id, request, cancellationToken);
 
-        if (order is null)
+        switch (updateResult.Outcome)
         {
-            return NotFound();
+            case OrderUpdateOutcome.NotFound:
+                return NotFound();
+            case OrderUpdateOutcome.StatusConflict:
+                return Conflict();
+            case OrderUpdateOutcome.Updated:
+                return Ok(updateResult.Order);
+            default:
+                throw new InvalidOperationException("Неожиданное значение");
         }
-
-        return Ok(order);
     }
 
     /// <summary>

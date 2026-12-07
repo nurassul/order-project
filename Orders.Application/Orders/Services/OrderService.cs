@@ -184,27 +184,48 @@ public class OrderService : IOrderService
     }
 
     /// <inheritdoc />
-    public async Task<OrderViewModel?> UpdateOrderAsync(
+    public async Task<OrderUpdateResult> UpdateOrderAsync(
         Guid id,
         OrderUpsertModel request,
         CancellationToken cancellationToken)
     {
         await _validator.ValidateAndThrowAsync(request, cancellationToken);
 
-        var order = await _repository.GetByIdAsync(id, cancellationToken);
+        await _repository.BeginTransactionAsync(cancellationToken);
 
-        if (order is null)
+        try
         {
-            return null;
+            var order = await _repository.GetByIdForUpdateAsync(id, cancellationToken);
+
+            if (order is null)
+            {
+                await _repository.RollbackTransactionAsync(cancellationToken);
+
+                return new OrderUpdateResult(OrderUpdateOutcome.NotFound, null);
+            }
+
+            if (order.Status == OrderStatus.Delivered || order.Status == OrderStatus.Cancelled)
+            {
+                await _repository.RollbackTransactionAsync(cancellationToken);
+
+                return new OrderUpdateResult(OrderUpdateOutcome.StatusConflict, null);
+            }
+
+            order.CustomerName = request.CustomerName;
+            order.CustomerEmail = request.CustomerEmail;
+            order.TotalAmount = request.TotalAmount;
+
+            await _repository.SaveChangesAsync(cancellationToken);
+            await _repository.CommitTransactionAsync(cancellationToken);
+
+
+            return new OrderUpdateResult(OrderUpdateOutcome.Updated, ToViewModel(order));
         }
-
-        order.CustomerName = request.CustomerName;
-        order.CustomerEmail = request.CustomerEmail;
-        order.TotalAmount = request.TotalAmount;
-
-        await _repository.SaveChangesAsync(cancellationToken);
-
-        return ToViewModel(order);
+        catch
+        {
+            await _repository.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
     }
 
 

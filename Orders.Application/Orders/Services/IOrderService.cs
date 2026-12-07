@@ -94,7 +94,7 @@ public interface IOrderService
     /// <exception cref="FluentValidation.ValidationException">
     /// Новые данные заказа не прошли валидацию.
     /// </exception>
-    Task<OrderViewModel?> UpdateOrderAsync(
+    Task<OrderUpdateResult> UpdateOrderAsync(
         Guid id,
         OrderUpsertModel request,
         CancellationToken cancellationToken);
