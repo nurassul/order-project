@@ -51,9 +51,7 @@ public interface IOrderService
 
 
     /// <summary>
-    /// Для Created отменяет заказ и публикует OrderCancelled.
-    /// Для InDelivery публикует OrderCancellationRequested и возвращает CancellationRequested.
-    /// Повторный запрос до ответа службы доставки возвращает тот же результат без публикации.
+    /// При первой отмене заказа публикует OrderCancelled
     /// </summary>
     /// <param name="id">Идентификатор заказа.</param>
     /// <param name="cancellationToken">Токен отмены операции.</param>
@@ -62,18 +60,9 @@ public interface IOrderService
         Guid id,
         CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Устанавливает резерв, если заказ существует и ещё не отменён.
-    /// </summary>
-    /// <param name="orderId">Идентификатор заказа.</param>
-    /// <param name="cancellationToken">Токен отмены операции.</param>
-    /// <returns><see langword="true"/>, если резерв подтверждён, <see langword="false"/>, если заказ отсутствует или отменён.</returns>
-    Task<bool> TryReserveDeliveryAsync(Guid orderId, CancellationToken cancellationToken);
-
 
     /// <summary>
     /// Применяет статус из события доставки к заказу в состоянии Created или InDelivery.
-    /// Для CancellationRequested принимает только Delivered или Cancelled.
     /// </summary>
     /// <param name="orderId">Идентификатор заказа.</param>
     /// <param name="targetStatus">Статус заказа, соответствующий событию доставки.</param>

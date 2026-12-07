@@ -1,10 +1,10 @@
+using System.Data;
 using Common.Abstractions;
 using Common.Application.Pagination;
 using Common.Messaging;
 using Deliveries.Api.ExceptionsHandler;
 using Deliveries.Application.Deliveries.Repositories;
 using Deliveries.Application.Deliveries.Services;
-using Deliveries.Infrastructure.Deliveries.Clients;
 using Deliveries.Infrastructure.Deliveries.Messaging.Consumers;
 using Deliveries.Infrastructure.Deliveries.Repositories;
 using Deliveries.Infrastructure.Persistance;
@@ -43,16 +43,6 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddScoped<IDeliveryService, DeliveryService>();
 builder.Services.AddScoped<IDeliveryRepository, DeliveryRepository>();
-
-var ordersBaseUrl = builder.Configuration["OrdersApi:BaseUrl"];
-if (ordersBaseUrl == null)
-{
-    throw new InvalidOperationException("Не задана подключения OrdersApi");
-}
-
-builder.Services.AddHttpClient<OrdersClient>(client => client.BaseAddress = new Uri(ordersBaseUrl));
-
-
 builder.Services.AddScoped<IValidator<PaginatedRequest>, PaginatedRequestValidator>();
 builder.Services.AddScoped<IEventPublisher, MassTransitEventPublisher>();
 
@@ -67,7 +57,6 @@ builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<OrderCreatedConsumer>();
     x.AddConsumer<OrderCancelledConsumer>();
-    x.AddConsumer<OrderCancellationRequestConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
@@ -89,12 +78,14 @@ builder.Services.AddMassTransit(x =>
                 TimeSpan.FromSeconds(1),
                 TimeSpan.FromSeconds(5)));
 
+            endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
             endpoint.ConfigureConsumer<OrderCreatedConsumer>(context);
         });
 
         cfg.ReceiveEndpoint("delivery-orders-recovery", endpoint =>
         {
             endpoint.ConfigureConsumeTopology = false;
+            endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
             endpoint.ConfigureConsumer<OrderCreatedConsumer>(context);
         });
 
@@ -107,22 +98,12 @@ builder.Services.AddMassTransit(x =>
             endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
             endpoint.ConfigureConsumer<OrderCancelledConsumer>(context);
         });
-
-
-        cfg.ReceiveEndpoint("delivery-order-try-cancel", endpoint =>
-        {
-            endpoint.UseMessageRetry(retry => retry.Intervals(
-                TimeSpan.FromSeconds(1),
-                TimeSpan.FromSeconds(5)));
-
-            endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
-            endpoint.ConfigureConsumer<OrderCancellationRequestConsumer>(context);
-        });
     });
 
     x.AddEntityFrameworkOutbox<DeliveryDbContext>(o =>
     {
         o.UsePostgres();
+        o.IsolationLevel = IsolationLevel.ReadCommitted;
 
         o.UseBusOutbox();
 

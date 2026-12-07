@@ -24,9 +24,4 @@ public enum OrderStatus
     /// Заказ отменён.
     /// </summary>
     Cancelled,
-
-    /// <summary>
-    /// Отмена запрошена. Ожидается итоговый статус доставки.
-    /// </summary>
-    CancellationRequested,
 }

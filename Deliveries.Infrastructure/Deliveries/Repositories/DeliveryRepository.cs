@@ -118,6 +118,37 @@ public class DeliveryRepository : IDeliveryRepository
         _dbContext.Add(delivery);
     }
 
+    /// <inheritdoc />
+    public async Task RememberCancellationAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+             INSERT INTO "CancelledDeliveryOrder" ("OrderId")
+             VALUES ({orderId})
+             ON CONFLICT ("OrderId") DO NOTHING
+             """,
+            cancellationToken);
+    }
+
+    public async Task<bool> IsCancellationRememberedAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        return await _dbContext.Set<CancelledDeliveryOrder>()
+            .AnyAsync(entry => entry.OrderId == orderId, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task LockOrderAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        if (_dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Для блокировки заказа нужна открытая транзакция.");
+        }
+
+        return _dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({orderId}::text, 0))",
+            cancellationToken);
+    }
+
 
     /// <inheritdoc />
     public async Task SaveChangesAsync(CancellationToken token)

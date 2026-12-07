@@ -2,6 +2,8 @@ using Common.Abstractions;
 using Common.Application.Pagination;
 using Common.Messaging;
 using FluentValidation;
+using Hangfire;
+using Hangfire.PostgreSql;
 using MassTransit;
 using MassTransit.Logging;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +14,7 @@ using Orders.Application.Orders.Models;
 using Orders.Application.Orders.Repositories;
 using Orders.Application.Orders.Services;
 using Orders.Application.Orders.Validators;
-using Orders.Infrastructure.Orders.Messaging.Consumers;
+using Orders.Infrastructure.Orders.Messaging.Sagas;
 using Orders.Infrastructure.Orders.Repositories;
 using Orders.Infrastructure.Persistence;
 using Serilog;
@@ -53,13 +55,35 @@ builder.Services.AddScoped<IEventPublisher, MassTransitEventPublisher>();
 
 builder.Services.AddDbContext<OrderDbContext>();
 
+var ordersDb = builder.Configuration.GetConnectionString("OrdersDb")
+               ?? throw new InvalidOperationException("Не задано подключение OrdersDb");
+
+builder.Services.AddHangfire(config =>
+    config.UsePostgreSqlStorage(storage => storage.UseNpgsqlConnection(ordersDb)));
+
+builder.Services.AddHangfireServer();
+
 builder.Services.AddExceptionHandler<ValidationExceptionHandler>();
 builder.Services.AddProblemDetails();
 
 builder.Services.AddMassTransit(x =>
 {
-    x.AddConsumer<DeliveryEventsConsumer>();
+    var schedulerAddress = new Uri("queue:order-scheduler");
 
+    x.AddMessageScheduler(schedulerAddress);
+    x.AddHangfireConsumers();
+
+    // Конфигурация Cаги
+    x.AddSagaStateMachine<OrderStateMachine, OrderState>()
+        .EntityFrameworkRepository(repository =>
+        {
+            repository.ConcurrencyMode = ConcurrencyMode.Pessimistic;
+            repository.ExistingDbContext<OrderDbContext>();
+            repository.UsePostgres();
+        });
+
+
+    // Конфигурация RabbitMQ
     x.UsingRabbitMq((context, cfg) =>
     {
         cfg.Host(
@@ -74,16 +98,24 @@ builder.Services.AddMassTransit(x =>
                     builder.Configuration["RabbitMq:Password"]!);
             });
 
-        cfg.ReceiveEndpoint("order-delivery-events", endpoint =>
+        cfg.UseMessageScheduler(schedulerAddress);
+
+        cfg.ReceiveEndpoint("order-scheduler", endpoint =>
+        {
+            endpoint.ConfigureHangfireConsumers(context);
+        });
+
+
+        cfg.ReceiveEndpoint("order-state", endpoint =>
         {
             endpoint.UseMessageRetry(retry => retry.Intervals(
                 TimeSpan.FromSeconds(1),
                 TimeSpan.FromSeconds(5)));
 
             endpoint.UseEntityFrameworkOutbox<OrderDbContext>(context);
-
-            endpoint.ConfigureConsumer<DeliveryEventsConsumer>(context);
+            endpoint.ConfigureSaga<OrderState>(context);
         });
+
     });
 
     x.AddEntityFrameworkOutbox<OrderDbContext>(o =>
@@ -95,6 +127,7 @@ builder.Services.AddMassTransit(x =>
         o.QueryDelay = TimeSpan.FromSeconds(1);
     });
 });
+
 
 var app = builder.Build();
 app.UseSerilogRequestLogging();

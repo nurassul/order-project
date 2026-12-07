@@ -48,17 +48,10 @@ public interface IOrderRepository
     Task<Order?> GetByIdForUpdateAsync(Guid orderId, CancellationToken cancellationToken);
 
 
-    /// <summary>
-    /// Устанавливает и сохраняет признак резервирования для существующего заказа.
-    /// </summary>
-    /// <param name="orderId">Идентификатор заказа.</param>
-    /// <param name="cancellationToken">Токен отмены операции.</param>
-    /// <returns><see langword="true"/> при первом и повторном резервировании, <see langword="false"/> при отсутствии или отмене заказа.</returns>
-    Task<bool> TryReserveDeliveryAsync(Guid orderId, CancellationToken cancellationToken);
+
 
     /// <summary>
     /// Применяет статус из события доставки к заказу в состоянии Created или InDelivery.
-    /// Для CancellationRequested принимает только Delivered или Cancelled.
     /// </summary>
     /// <param name="orderId">Идентификатор заказа.</param>
     /// <param name="targetStatus">Статус заказа, соответствующий событию доставки.</param>

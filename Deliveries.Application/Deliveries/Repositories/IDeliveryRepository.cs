@@ -70,6 +70,30 @@ public interface IDeliveryRepository
     void Add(Delivery delivery);
 
     /// <summary>
+    ///
+    /// </summary>
+    /// <param name="orderId"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns></returns>
+    Task RememberCancellationAsync(Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>
+    ///
+    /// </summary>
+    /// <param name="orderId"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns></returns>
+    Task<bool> IsCancellationRememberedAsync(Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>
+    ///
+    /// </summary>
+    /// <param name="orderId"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns></returns>
+    Task LockOrderAsync(Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Сохраняет накопленные изменения в базе данных.
     /// </summary>
     /// <param name="token">Токен отмены операции.</param>

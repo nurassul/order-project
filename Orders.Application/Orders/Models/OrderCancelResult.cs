@@ -19,11 +19,6 @@ public enum OrderCancelResult
     /// Доставленный заказ нельзя отменить.
     /// </summary>
     AlreadyDelivered,
-
-    /// <summary>
-    /// Запрос на отмену принят или уже ожидает ответа службы доставки.
-    /// </summary>
-    CancellationRequested
 }
 
 

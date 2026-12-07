@@ -79,17 +79,7 @@ public class OrderRepository : IOrderRepository
             .SingleOrDefaultAsync(cancellationToken);
     }
 
-    /// <inheritdoc />
-    public async Task<bool> TryReserveDeliveryAsync(Guid orderId, CancellationToken cancellationToken)
-    {
-        var affectedRows = await _dbContext.Orders
-            .Where(order => order.OrderId == orderId && order.Status != OrderStatus.Cancelled)
-            .ExecuteUpdateAsync(
-                setters => setters.SetProperty(order => order.DeliveryReserved, true),
-                cancellationToken);
 
-        return affectedRows == 1;
-    }
 
 
     /// <inheritdoc />
@@ -101,10 +91,8 @@ public class OrderRepository : IOrderRepository
         await _dbContext.Orders
             .Where(order => order.OrderId == orderId
                             && order.Status != targetStatus
-                            && ((order.Status == OrderStatus.Created || order.Status == OrderStatus.InDelivery)
-                                || (order.Status == OrderStatus.CancellationRequested &&
-                                    (targetStatus == OrderStatus.Cancelled || targetStatus == OrderStatus.Delivered))
-                            ))
+                            && (order.Status == OrderStatus.Created || order.Status == OrderStatus.InDelivery)
+                            )
             .ExecuteUpdateAsync(
                 setters =>
                     setters.SetProperty(order => order.Status, targetStatus),

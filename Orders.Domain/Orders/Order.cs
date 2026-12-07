@@ -41,11 +41,6 @@ public class Order
     /// </summary>
     public OrderStatus Status { get; set; } = OrderStatus.Created;
 
-    /// <summary>
-    /// Возвращает или задает значение, показывающее, получал ли сервис доставки резерв по этому заказу.
-    /// </summary>
-    public bool DeliveryReserved { get; set; }
-
 
     /// <summary>
     /// Отменяет заказ, если он ещё не доставлен и не отменён.
@@ -65,20 +60,5 @@ public class Order
 
         Status = OrderStatus.Cancelled;
         return CancelOutcome.CancelledNow;
-    }
-
-    /// <summary>
-    /// Переводит заказ из InDelivery в CancellationRequested.
-    /// </summary>
-    /// <returns><see langword="true"/>, если статус заказа изменился.</returns>
-    public bool RequestCancellation()
-    {
-        if (Status != OrderStatus.InDelivery)
-        {
-            return false;
-        }
-
-        Status = OrderStatus.CancellationRequested;
-        return true;
     }
 }

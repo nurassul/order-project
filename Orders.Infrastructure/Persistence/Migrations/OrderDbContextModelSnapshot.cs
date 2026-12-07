@@ -212,11 +212,6 @@ namespace Orders.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<bool>("DeliveryReserved")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false);
-
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -227,6 +222,24 @@ namespace Orders.Infrastructure.Persistence.Migrations
                     b.HasKey("OrderId");
 
                     b.ToTable("Orders", (string)null);
+                });
+
+            modelBuilder.Entity("Orders.Infrastructure.Orders.Messaging.Sagas.OrderState", b =>
+                {
+                    b.Property<Guid>("CorrelationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CurrentState")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("DeliveryStartTimeoutTokenId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("CorrelationId");
+
+                    b.ToTable("OrderStates", (string)null);
                 });
 
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.OutboxMessage", b =>
