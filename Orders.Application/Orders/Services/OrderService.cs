@@ -67,7 +67,6 @@ public class OrderService : IOrderService
         await _validator.ValidateAndThrowAsync(request, cancellationToken);
 
 
-
         var order = new Order
         {
             OrderId = Guid.NewGuid(),
@@ -214,6 +213,7 @@ public class OrderService : IOrderService
         return new OrderViewModel
         {
             OrderId = order.OrderId,
+            AuthorId = order.AuthorId,
             CustomerName = order.CustomerName,
             CustomerEmail = order.CustomerEmail,
             TotalAmount = order.TotalAmount,

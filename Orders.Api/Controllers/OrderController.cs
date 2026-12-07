@@ -84,7 +84,7 @@ public class OrderController : ControllerBase
     {
         if (authorId is null || authorId == Guid.Empty)
         {
-            return Conflict();
+            return Unauthorized();
         }
 
         var order = await _orderService.CreateOrderAsync(request, authorId.Value, cancellationToken);

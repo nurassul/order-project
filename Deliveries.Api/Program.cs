@@ -21,6 +21,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 var serviceName = "Deliveries.Api";
 
+var otelExporter = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] ??
+                   throw new InvalidOperationException("Не задан OTEL_EXPORTER_OTLP_ENDPOINT");
+
 builder.Services.AddSerilog((_, logger) => logger
     .Enrich.FromLogContext()
     .Enrich.WithProperty("ServiceName", serviceName)
@@ -33,7 +36,7 @@ builder.Services.AddOpenTelemetry()
         .AddHttpClientInstrumentation()
         .AddEntityFrameworkCoreInstrumentation()
         .AddSource(DiagnosticHeaders.DefaultListenerName)
-        .AddOtlpExporter(options => { options.Endpoint = new Uri("http://jaeger:4317"); }));
+        .AddOtlpExporter(options => { options.Endpoint = new Uri(otelExporter); }));
 
 
 builder.Services.AddControllers();

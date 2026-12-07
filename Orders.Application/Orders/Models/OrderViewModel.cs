@@ -13,6 +13,11 @@ public class OrderViewModel
     public Guid OrderId { get; init; }
 
     /// <summary>
+    /// Возвращает или задает уникальный id создателя заказа.
+    /// </summary>
+    public Guid AuthorId { get; init; }
+
+    /// <summary>
     /// Возвращает или инициализирует имя клиента.
     /// </summary>
     public required string CustomerName { get; init; }
