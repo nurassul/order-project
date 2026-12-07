@@ -9,6 +9,16 @@ var builder = WebApplication.CreateBuilder(args);
 
 var serviceName = "ApiGateway";
 
+var metadataAddress = builder.Configuration["METADATA_ADDRESS_KEYCLOAK"] ??
+                      throw new InvalidOperationException("Не задан METADATA_ADDRESS_KEYCLOAK");
+
+var validIssuer = builder.Configuration["VALID_ISSUER"] ??
+                  throw new InvalidOperationException("Не задан VALID_ISSUER");
+
+var otelExporter = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] ??
+                   throw new InvalidOperationException("Не задан OTEL_EXPORTER_OTLP_ENDPOINT");
+
+
 builder.Services.AddSerilog((_, logger) => logger
     .Enrich.FromLogContext()
     .Enrich.WithProperty("ServiceName", serviceName)
@@ -22,7 +32,7 @@ builder.Services.AddOpenTelemetry()
         .AddSource(serviceName)
         .AddOtlpExporter(options =>
         {
-            options.Endpoint = new Uri("http://jaeger:4317");
+            options.Endpoint = new Uri(otelExporter);
         }));
 
 
@@ -34,8 +44,8 @@ builder.Configuration.AddJsonFile(
 builder.Services.AddAuthentication("Bearer")
     .AddJwtBearer(options =>
     {
-        options.MetadataAddress = "http://keycloak:8080/realms/order-project/.well-known/openid-configuration";
-        options.TokenValidationParameters.ValidIssuer = "http://localhost:8180/realms/order-project";
+        options.MetadataAddress = metadataAddress;
+        options.TokenValidationParameters.ValidIssuer = validIssuer;
         options.Audience = "orders-api";
         options.RequireHttpsMetadata = false;
         options.MapInboundClaims = false;
