@@ -39,10 +39,7 @@ builder.Services.AddOpenTelemetry()
         .AddHttpClientInstrumentation()
         .AddEntityFrameworkCoreInstrumentation()
         .AddSource(DiagnosticHeaders.DefaultListenerName)
-        .AddOtlpExporter(options =>
-        {
-            options.Endpoint = new Uri(otelExporter);
-        }));
+        .AddOtlpExporter(options => { options.Endpoint = new Uri(otelExporter); }));
 
 
 builder.Services.AddControllers();
@@ -79,6 +76,10 @@ builder.Services.AddMassTransit(x =>
 
         cfg.ReceiveEndpoint("order-delivery-events", endpoint =>
         {
+            endpoint.UseMessageRetry(retry => retry.Intervals(
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(5)));
+
             endpoint.UseEntityFrameworkOutbox<OrderDbContext>(context);
 
             endpoint.ConfigureConsumer<DeliveryEventsConsumer>(context);

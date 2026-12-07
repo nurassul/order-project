@@ -100,6 +100,10 @@ builder.Services.AddMassTransit(x =>
 
         cfg.ReceiveEndpoint("delivery-order-cancellations", endpoint =>
         {
+            endpoint.UseMessageRetry(retry => retry.Intervals(
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(5)));
+
             endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
             endpoint.ConfigureConsumer<OrderCancelledConsumer>(context);
         });
@@ -107,6 +111,10 @@ builder.Services.AddMassTransit(x =>
 
         cfg.ReceiveEndpoint("delivery-order-try-cancel", endpoint =>
         {
+            endpoint.UseMessageRetry(retry => retry.Intervals(
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(5)));
+
             endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
             endpoint.ConfigureConsumer<OrderCancellationRequestConsumer>(context);
         });
