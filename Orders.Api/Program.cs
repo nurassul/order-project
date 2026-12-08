@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Orders.Api.ExceptionsHandler;
+using Orders.Api.Grpc;
 using Orders.Application.Orders.Models;
 using Orders.Application.Orders.Repositories;
 using Orders.Application.Orders.Services;
@@ -45,6 +46,8 @@ builder.Services.AddOpenTelemetry()
 
 
 builder.Services.AddControllers();
+
+builder.Services.AddGrpc();
 
 builder.Services.AddOpenApi();
 builder.Services.AddScoped<IOrderService, OrderService>();
@@ -133,6 +136,9 @@ var app = builder.Build();
 app.UseSerilogRequestLogging();
 
 app.UseExceptionHandler();
+
+app.MapGrpcService<OrdersGrpcService>();
+
 
 if (app.Configuration.GetValue<bool>("Database:ApplyMigrations"))
 {

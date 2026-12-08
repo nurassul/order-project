@@ -2,6 +2,7 @@ using Common.Application.Pagination;
 using Deliveries.Application.Deliveries.Models;
 using Deliveries.Application.Deliveries.Services;
 using Microsoft.AspNetCore.Mvc;
+using Orders.Contracts.Grpc;
 
 namespace Deliveries.Api.Controllers;
 
@@ -31,11 +32,12 @@ public class DeliveryController : ControllerBase
     /// <param name="cancellationToken">Токен отмены запроса.</param>
     /// <returns>Ответ 200 с доставкой или 404, если доставка не найдена.</returns>
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<DeliveryViewModel>> GetByIdAsync(
+    public async Task<ActionResult<DeliveryDetailsViewModel>> GetByIdAsync(
         Guid id,
+        [FromServices] DeliveryDetailsService deliveryDetailsService,
         CancellationToken cancellationToken)
     {
-        var res = await _deliveryService.GetByIdAsync(id, cancellationToken);
+        var res = await deliveryDetailsService.GetByIdAsync(id, cancellationToken);
 
         if (res is null)
         {
@@ -119,8 +121,4 @@ public class DeliveryController : ControllerBase
 
         return Ok(res);
     }
-
-
-
-
 }

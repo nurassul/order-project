@@ -14,6 +14,7 @@ using MassTransit.Logging;
 using Microsoft.EntityFrameworkCore;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Orders.Contracts.Grpc;
 using Serilog;
 using Serilog.Formatting.Compact;
 
@@ -40,8 +41,18 @@ builder.Services.AddOpenTelemetry()
 
 
 builder.Services.AddControllers();
+
+builder.Services.AddGrpcClient<OrdersGrpc.OrdersGrpcClient>(options =>
+{
+    var address = builder.Configuration["Grpc:OrdersAddress"]
+                  ?? throw new InvalidOperationException("Не задан адрес Grpc:OrdersAddress");
+
+    options.Address = new Uri(address);
+});
+
 builder.Services.AddOpenApi();
 builder.Services.AddScoped<IDeliveryService, DeliveryService>();
+builder.Services.AddScoped<DeliveryDetailsService>();
 builder.Services.AddScoped<IDeliveryRepository, DeliveryRepository>();
 builder.Services.AddScoped<IValidator<PaginatedRequest>, PaginatedRequestValidator>();
 builder.Services.AddScoped<IEventPublisher, MassTransitEventPublisher>();
@@ -51,6 +62,7 @@ builder.Services.AddDbContext<DeliveryDbContext>();
 
 builder.Services.AddExceptionHandler<ValidationExceptionHandler>();
 builder.Services.AddExceptionHandler<InvalidDeliveryStatusExceptionHandler>();
+builder.Services.AddExceptionHandler<RpcExceptionHandler>();
 builder.Services.AddProblemDetails();
 
 builder.Services.AddMassTransit(x =>
