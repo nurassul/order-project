@@ -16,3 +16,7 @@ dotnet_diagnostic.SA1309.severity = none
 dotnet_diagnostic.SA1633.severity = none
 
 csharp_using_directive_placement = outside_namespace:warning
+
+dotnet_diagnostic.CA1848.severity = none
+
+dotnet_diagnostic.CA1873.severity = none

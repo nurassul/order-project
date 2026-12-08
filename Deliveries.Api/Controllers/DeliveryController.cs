@@ -2,6 +2,7 @@ using Common.Application.Pagination;
 using Deliveries.Application.Deliveries.Models;
 using Deliveries.Application.Deliveries.Services;
 using Microsoft.AspNetCore.Mvc;
+using Orders.Contracts.Grpc;
 
 namespace Deliveries.Api.Controllers;
 
@@ -25,17 +26,22 @@ public class DeliveryController : ControllerBase
     }
 
     /// <summary>
-    /// Возвращает доставку по её идентификатору.
+    /// Возвращает карточку доставки с суммой и статусом связанного заказа.
     /// </summary>
     /// <param name="id">Идентификатор доставки.</param>
+    /// <param name="deliveryDetailsService">Сервис чтения доставки и получения данных заказа по gRPC.</param>
     /// <param name="cancellationToken">Токен отмены запроса.</param>
-    /// <returns>Ответ 200 с доставкой или 404, если доставка не найдена.</returns>
+    /// <returns>Карточка доставки с данными заказа.</returns>
+    /// <response code="404">Доставка отсутствует.</response>
+    /// <response code="503">Сервис заказов недоступен.</response>
+    /// <response code="504">Истёк срок ожидания ответа сервиса заказов.</response>
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<DeliveryViewModel>> GetByIdAsync(
+    public async Task<ActionResult<DeliveryDetailsViewModel>> GetByIdAsync(
         Guid id,
+        [FromServices] DeliveryDetailsService deliveryDetailsService,
         CancellationToken cancellationToken)
     {
-        var res = await _deliveryService.GetByIdAsync(id, cancellationToken);
+        var res = await deliveryDetailsService.GetByIdAsync(id, cancellationToken);
 
         if (res is null)
         {
@@ -119,8 +125,4 @@ public class DeliveryController : ControllerBase
 
         return Ok(res);
     }
-
-
-
-
 }

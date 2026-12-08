@@ -53,6 +53,8 @@ public class DeliveryDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.Entity<CancelledDeliveryOrder>().HasKey(x => x.OrderId);
+
         modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(DeliveryDbContext).Assembly);
 

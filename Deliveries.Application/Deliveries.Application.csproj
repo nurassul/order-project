@@ -9,6 +9,7 @@
 
     <ItemGroup>
       <PackageReference Include="Ardalis.Specification" Version="9.3.1" />
+      <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     </ItemGroup>
 
     <PropertyGroup>

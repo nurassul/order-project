@@ -1,10 +1,11 @@
+using System.Data;
 using Common.Abstractions;
 using Common.Application.Pagination;
 using Common.Messaging;
 using Deliveries.Api.ExceptionsHandler;
+using Deliveries.Application.Deliveries.Jobs;
 using Deliveries.Application.Deliveries.Repositories;
 using Deliveries.Application.Deliveries.Services;
-using Deliveries.Infrastructure.Deliveries.Clients;
 using Deliveries.Infrastructure.Deliveries.Messaging.Consumers;
 using Deliveries.Infrastructure.Deliveries.Repositories;
 using Deliveries.Infrastructure.Persistance;
@@ -14,6 +15,7 @@ using MassTransit.Logging;
 using Microsoft.EntityFrameworkCore;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Orders.Contracts.Grpc;
 using Serilog;
 using Serilog.Formatting.Compact;
 
@@ -40,34 +42,36 @@ builder.Services.AddOpenTelemetry()
 
 
 builder.Services.AddControllers();
+
+builder.Services.AddGrpcClient<OrdersGrpc.OrdersGrpcClient>(options =>
+{
+    var address = builder.Configuration["Grpc:OrdersAddress"]
+                  ?? throw new InvalidOperationException("Не задан адрес Grpc:OrdersAddress");
+
+    options.Address = new Uri(address);
+});
+
 builder.Services.AddOpenApi();
 builder.Services.AddScoped<IDeliveryService, DeliveryService>();
+builder.Services.AddScoped<DeliveryDetailsService>();
 builder.Services.AddScoped<IDeliveryRepository, DeliveryRepository>();
-
-var ordersBaseUrl = builder.Configuration["OrdersApi:BaseUrl"];
-if (ordersBaseUrl == null)
-{
-    throw new InvalidOperationException("Не задана подключения OrdersApi");
-}
-
-builder.Services.AddHttpClient<OrdersClient>(client => client.BaseAddress = new Uri(ordersBaseUrl));
-
-
 builder.Services.AddScoped<IValidator<PaginatedRequest>, PaginatedRequestValidator>();
 builder.Services.AddScoped<IEventPublisher, MassTransitEventPublisher>();
+builder.Services.AddScoped<DailyDeliveryReportJob>();
 
 builder.Services.AddDbContext<DeliveryDbContext>();
 
 
 builder.Services.AddExceptionHandler<ValidationExceptionHandler>();
 builder.Services.AddExceptionHandler<InvalidDeliveryStatusExceptionHandler>();
+builder.Services.AddExceptionHandler<RpcExceptionHandler>();
 builder.Services.AddProblemDetails();
 
 builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<OrderCreatedConsumer>();
     x.AddConsumer<OrderCancelledConsumer>();
-    x.AddConsumer<OrderCancellationRequestConsumer>();
+    x.AddConsumer<GenerateDailyDeliveryReportConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
@@ -89,36 +93,47 @@ builder.Services.AddMassTransit(x =>
                 TimeSpan.FromSeconds(1),
                 TimeSpan.FromSeconds(5)));
 
+            endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
             endpoint.ConfigureConsumer<OrderCreatedConsumer>(context);
         });
 
         cfg.ReceiveEndpoint("delivery-orders-recovery", endpoint =>
         {
             endpoint.ConfigureConsumeTopology = false;
+            endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
             endpoint.ConfigureConsumer<OrderCreatedConsumer>(context);
         });
 
         cfg.ReceiveEndpoint("delivery-order-cancellations", endpoint =>
         {
+            endpoint.UseMessageRetry(retry => retry.Intervals(
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(5)));
+
             endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
             endpoint.ConfigureConsumer<OrderCancelledConsumer>(context);
         });
 
-
-        cfg.ReceiveEndpoint("delivery-order-try-cancel", endpoint =>
+        cfg.ReceiveEndpoint("delivery-daily-reports", endpoint =>
         {
+            endpoint.UseMessageRetry(retry => retry.Intervals(
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(5)));
+
             endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
-            endpoint.ConfigureConsumer<OrderCancellationRequestConsumer>(context);
+            endpoint.ConfigureConsumer<GenerateDailyDeliveryReportConsumer>(context);
         });
     });
 
     x.AddEntityFrameworkOutbox<DeliveryDbContext>(o =>
     {
         o.UsePostgres();
+        o.IsolationLevel = IsolationLevel.ReadCommitted;
 
         o.UseBusOutbox();
 
         o.QueryDelay = TimeSpan.FromSeconds(1);
+        o.DuplicateDetectionWindow = TimeSpan.FromHours(24);
     });
 });
 

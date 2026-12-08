@@ -70,6 +70,39 @@ public interface IDeliveryRepository
     void Add(Delivery delivery);
 
     /// <summary>
+    /// Запоминает отмену заказа на случай позднего получения события создания.
+    /// </summary>
+    /// <param name="orderId">Идентификатор заказа.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
+    /// <returns>Задача сохранения отметки об отмене.</returns>
+    Task RememberCancellationAsync(Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Проверяет, была ли ранее получена отмена заказа.
+    /// </summary>
+    /// <param name="orderId">Идентификатор заказа.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
+    /// <returns>Признак ранее полученной отмены.</returns>
+    Task<bool> IsCancellationRememberedAsync(Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Получает транзакционную блокировку для операций с доставкой данного заказа.
+    /// </summary>
+    /// <param name="orderId">Идентификатор заказа.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
+    /// <returns>Задача получения блокировки.</returns>
+    Task LockOrderAsync(Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Считает вручения, отмены и среднее время до вручения за заданный интервал UTC.
+    /// </summary>
+    /// <param name="fromUtc">Начало интервала UTC включительно.</param>
+    /// <param name="toUtc">Конец интервала UTC исключительно.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
+    /// <returns>Сводка за интервал. При отсутствии вручений средняя длительность равна null.</returns>
+    Task<DailyDeliveryReport> GetDailyReportAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Сохраняет накопленные изменения в базе данных.
     /// </summary>
     /// <param name="token">Токен отмены операции.</param>
@@ -99,11 +132,4 @@ public interface IDeliveryRepository
     /// <param name="token">Токен отмены операции.</param>
     /// <returns>Задача отката изменений.</returns>
     Task RollbackTransactionAsync(CancellationToken token);
-
-
-
-
-
-
-
 }

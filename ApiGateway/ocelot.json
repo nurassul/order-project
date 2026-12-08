@@ -142,6 +142,20 @@
           "Port": 8080
         }
       ]
+    },
+
+    {
+      "UpstreamPathTemplate": "/hangfire/{everything}",
+      "UpstreamHttpMethod": ["GET", "POST"],
+      "RouteClaimsRequirement": { "app_role": "admin" },
+      "DownstreamPathTemplate": "/hangfire/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "order-service",
+          "Port": 8080
+        }
+      ]
     }
   ],
   "GlobalConfiguration": {
