@@ -133,6 +133,7 @@ builder.Services.AddMassTransit(x =>
         o.UseBusOutbox();
 
         o.QueryDelay = TimeSpan.FromSeconds(1);
+        o.DuplicateDetectionWindow = TimeSpan.FromHours(24);
     });
 });
 
