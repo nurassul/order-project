@@ -107,7 +107,9 @@ public class DeliveryRepository : IDeliveryRepository
                                (delivery.Status == DeliveryStatus.Pending ||
                                 delivery.Status == DeliveryStatus.InTransit))
             .ExecuteUpdateAsync(
-                setters => setters.SetProperty(delivery => delivery.Status, DeliveryStatus.Cancelled),
+                setters => setters
+                    .SetProperty(delivery => delivery.Status, DeliveryStatus.Cancelled)
+                    .SetProperty(delivery => delivery.FinishedAt, DateTime.UtcNow),
                 cancellationToken);
     }
 
@@ -147,6 +149,39 @@ public class DeliveryRepository : IDeliveryRepository
         return _dbContext.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({orderId}::text, 0))",
             cancellationToken);
+    }
+
+    public async Task<DailyDeliveryReport> GetDailyReportAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken)
+    {
+        var res = await _dbContext.Deliveries
+            .Where(delivery => delivery.FinishedAt >= fromUtc && delivery.FinishedAt < toUtc)
+            .Select(delivery => new { delivery.Status, delivery.CreatedAt, delivery.FinishedAt })
+            .ToListAsync(cancellationToken: cancellationToken);
+
+        var delivered = 0;
+        var cancelled = 0;
+        var totalDeliveryTime = TimeSpan.Zero;
+
+        foreach (var delivery in res)
+        {
+            if (delivery.Status == DeliveryStatus.Delivered)
+            {
+                delivered++;
+                totalDeliveryTime += delivery.FinishedAt.Value - delivery.CreatedAt;
+            }
+
+            if (delivery.Status == DeliveryStatus.Cancelled)
+            {
+                cancelled++;
+            }
+        }
+
+        return new DailyDeliveryReport
+        {
+            AverageDeliveryTime = delivered == 0 ? null : totalDeliveryTime / delivered,
+            CancelledCount = cancelled,
+            DeliveredCount = delivered,
+        };
     }
 
 

@@ -94,6 +94,15 @@ public interface IDeliveryRepository
     Task LockOrderAsync(Guid orderId, CancellationToken cancellationToken);
 
     /// <summary>
+    ///
+    /// </summary>
+    /// <param name="fromUtc"></param>
+    /// <param name="toUtc"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns></returns>
+    Task<DailyDeliveryReport> GetDailyReportAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Сохраняет накопленные изменения в базе данных.
     /// </summary>
     /// <param name="token">Токен отмены операции.</param>
@@ -123,11 +132,4 @@ public interface IDeliveryRepository
     /// <param name="token">Токен отмены операции.</param>
     /// <returns>Задача отката изменений.</returns>
     Task RollbackTransactionAsync(CancellationToken token);
-
-
-
-
-
-
-
 }

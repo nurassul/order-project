@@ -38,6 +38,10 @@ public class Delivery
     /// </summary>
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>
+    /// Время завершения доставки.
+    /// </summary>
+    public DateTime? FinishedAt { get; set; }
 
     /// <summary>
     /// Переводит ожидающую доставку в статус InTransit.
@@ -67,6 +71,7 @@ public class Delivery
         }
 
         Status = DeliveryStatus.Delivered;
+        FinishedAt = DateTime.UtcNow;
     }
 
     /// <summary>
@@ -86,5 +91,6 @@ public class Delivery
         }
 
         Status = DeliveryStatus.Cancelled;
+        FinishedAt = DateTime.UtcNow;
     }
 }

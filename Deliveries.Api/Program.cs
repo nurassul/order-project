@@ -3,6 +3,7 @@ using Common.Abstractions;
 using Common.Application.Pagination;
 using Common.Messaging;
 using Deliveries.Api.ExceptionsHandler;
+using Deliveries.Application.Deliveries.Jobs;
 using Deliveries.Application.Deliveries.Repositories;
 using Deliveries.Application.Deliveries.Services;
 using Deliveries.Infrastructure.Deliveries.Messaging.Consumers;
@@ -56,6 +57,7 @@ builder.Services.AddScoped<DeliveryDetailsService>();
 builder.Services.AddScoped<IDeliveryRepository, DeliveryRepository>();
 builder.Services.AddScoped<IValidator<PaginatedRequest>, PaginatedRequestValidator>();
 builder.Services.AddScoped<IEventPublisher, MassTransitEventPublisher>();
+builder.Services.AddScoped<DailyDeliveryReportJob>();
 
 builder.Services.AddDbContext<DeliveryDbContext>();
 
@@ -69,6 +71,7 @@ builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<OrderCreatedConsumer>();
     x.AddConsumer<OrderCancelledConsumer>();
+    x.AddConsumer<GenerateDailyDeliveryReportConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
@@ -109,6 +112,16 @@ builder.Services.AddMassTransit(x =>
 
             endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
             endpoint.ConfigureConsumer<OrderCancelledConsumer>(context);
+        });
+
+        cfg.ReceiveEndpoint("delivery-daily-reports", endpoint =>
+        {
+            endpoint.UseMessageRetry(retry => retry.Intervals(
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(5)));
+
+            endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
+            endpoint.ConfigureConsumer<GenerateDailyDeliveryReportConsumer>(context);
         });
     });
 

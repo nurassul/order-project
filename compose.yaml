@@ -11,6 +11,8 @@ services:
       Kestrel__Endpoints__Rest__Protocols: "Http1"
       Kestrel__Endpoints__Grpc__Url: "http://+:8081"
       Kestrel__Endpoints__Grpc__Protocols: "Http2"
+      METADATA_ADDRESS_KEYCLOAK: "http://keycloak:8080/realms/order-project/.well-known/openid-configuration"
+      VALID_ISSUER: "http://localhost:8180/realms/order-project"
       ConnectionStrings__OrdersDb: "Host=db;Port=5432;Database=db_orders;Username=${DB_USERNAME:?Set DB_USERNAME};Password=${DB_PASSWORD:?Set DB_PASSWORD}"
       Database__ApplyMigrations: "true"
       RabbitMQ__Host: rabbitmq
