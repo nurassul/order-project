@@ -5,14 +5,16 @@ using Orders.Contracts.Grpc;
 namespace Deliveries.Application.Deliveries.Services;
 
 /// <summary>
-///
+/// Дополняет данные доставки суммой и статусом заказа через gRPC.
 /// </summary>
-/// <param name="deliveryService"></param>
-/// <param name="ordersGrpcClient"></param>
+/// <param name="deliveryService">Сервис чтения доставки.</param>
+/// <param name="ordersGrpcClient">Клиент gRPC для чтения заказа.</param>
 public sealed class DeliveryDetailsService(
     IDeliveryService deliveryService,
     OrdersGrpc.OrdersGrpcClient ordersGrpcClient)
 {
+    /// <summary>Читает заказ по gRPC с дедлайном три секунды и формирует карточку доставки.</summary>
+    /// <returns>Карточка или null, если доставка отсутствует.</returns>
     public async Task<DeliveryDetailsViewModel?> GetByIdAsync(
         Guid id,
         CancellationToken cancellationToken)

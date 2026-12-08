@@ -4,8 +4,10 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Deliveries.Api.ExceptionsHandler;
 
+/// <summary>Преобразует недоступность Orders и истечение дедлайна gRPC в HTTP-ответы 503 и 504.</summary>
 public class RpcExceptionHandler : IExceptionHandler
 {
+    /// <inheritdoc />
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception,
         CancellationToken cancellationToken)
     {

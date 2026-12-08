@@ -6,11 +6,13 @@ using Orders.Contracts.Grpc;
 namespace Orders.Api.Grpc;
 
 /// <summary>
-///
+/// Предоставляет данные заказа по его идентификатору через gRPC.
 /// </summary>
+/// <param name="orderService">Сервис чтения заказов.</param>
 public sealed class OrdersGrpcService(IOrderService orderService)
     : OrdersGrpc.OrdersGrpcBase
 {
+    /// <summary>Возвращает заказ. Для некорректного GUID возвращает InvalidArgument, для отсутствующего заказа — NotFound.</summary>
     public override async Task<GetOrderByIdResponse> GetOrderById(GetOrderByIdRequest request,
         ServerCallContext context)
     {

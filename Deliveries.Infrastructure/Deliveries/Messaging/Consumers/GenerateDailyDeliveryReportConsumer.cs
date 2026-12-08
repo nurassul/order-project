@@ -5,7 +5,7 @@ using Orders.Contracts.Deliveries;
 namespace Deliveries.Infrastructure.Deliveries.Messaging.Consumers;
 
 /// <summary>
-///
+/// Принимает команду из очереди delivery-daily-reports.
 /// </summary>
 public class GenerateDailyDeliveryReportConsumer : IConsumer<GenerateDailyDeliveryReport>
 {
@@ -14,17 +14,17 @@ public class GenerateDailyDeliveryReportConsumer : IConsumer<GenerateDailyDelive
     /// <summary>
     /// Инициализирует новый экземпляр класса <see cref="GenerateDailyDeliveryReportConsumer"/>.
     /// </summary>
-    /// <param name="deliveryReportJob"></param>
+    /// <param name="deliveryReportJob">Задача расчёта отчёта.</param>
     public GenerateDailyDeliveryReportConsumer(DailyDeliveryReportJob deliveryReportJob)
     {
         _deliveryReportJob = deliveryReportJob;
     }
 
     /// <summary>
-    ///
+    /// Передаёт команду и токен отмены задаче расчёта отчёта.
     /// </summary>
-    /// <param name="context"></param>
-    /// <returns></returns>
+    /// <param name="context">Контекст сообщения с датой отчёта и токеном отмены.</param>
+    /// <returns>Задача, представляющая выполнение операции.</returns>
     public async Task Consume(ConsumeContext<GenerateDailyDeliveryReport> context)
     {
         await _deliveryReportJob.RunAsync(context.Message, context.CancellationToken);

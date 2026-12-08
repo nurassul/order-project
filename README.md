@@ -55,7 +55,7 @@ docker compose logs -f order-service delivery-service api-gateway keycloak
 
 Миграции применяются автоматически при старте обоих API. В логах Delivery дождаться подключения MassTransit к очередям `delivery-orders` и `delivery-orders-recovery`. Ctrl+C завершает просмотр логов, но не останавливает контейнеры.
 
-Перед первым POST убедиться, что оба сервиса подключились к RabbitMQ и появились очереди `delivery-orders`, `order-delivery-events`, `delivery-order-cancellations` и `delivery-order-try-cancel`. События, опубликованные до создания очереди и её привязок, не сохраняются для будущего обработчика.
+Перед первым POST убедиться, что оба сервиса подключились к RabbitMQ и появились очереди `delivery-orders`, `order-state`, `delivery-order-cancellations`, `order-scheduler` и `delivery-daily-reports`. События, опубликованные до создания очереди и её привязок, не сохраняются для будущего обработчика.
 
 Открыть [настройки realm order-project](http://localhost:8180/realms/order-project/.well-known/openid-configuration). Когда Keycloak готов, страница вернёт JSON с полем `issuer`. Запросы к заказам и доставкам через Gateway без токена вернут `401`.
 
@@ -81,7 +81,7 @@ HTTP-порты Orders и Delivery наружу не опубликованы. �
 
 ## Регистрация и вход через Keycloak
 
-При первом запуске Keycloak импортирует realm `order-project`, клиент `orders-postman` и двух тестовых пользователей. У `customer1` роль `customer`, у `courier1` — `courier`. Пароль каждого пользователя указан в его записи в `users → credentials → value`. Для входа в админку используются `KEYCLOAK_ADMIN_USERNAME` и `KEYCLOAK_ADMIN_PASSWORD` из `.env`. [Файл realm с тестовыми пользователями](docker/keycloak/order-project-realm.json) · [Админка](http://localhost:8180/admin/)
+При первом запуске Keycloak импортирует realm `order-project`, клиент `orders-postman` и трёх тестовых пользователей. У `customer1` роль `customer`, у `courier1` — `courier`, у `admin1` — `admin` для дашборда Hangfire. Пароль каждого пользователя указан в его записи в `users → credentials → value`. Для входа в админку используются `KEYCLOAK_ADMIN_USERNAME` и `KEYCLOAK_ADMIN_PASSWORD` из `.env`. [Файл realm с тестовыми пользователями](docker/keycloak/order-project-realm.json) · [Админка](http://localhost:8180/admin/)
 
 ### Настройка Postman
 
@@ -164,7 +164,7 @@ GET http://localhost:8989/api/deliveries?page=1&pageSize=10
 GET http://localhost:8989/api/deliveries/{deliveryId}
 ~~~
 
-Ожидается 200 с объектом. Для несуществующего корректного GUID — 404. В пути передаётся ID доставки, а не заказа.
+В пути передаётся ID доставки. Deliveries читает доставку, затем по её `OrderId` вызывает `GetOrderById` в Orders по HTTP/2 на внутреннем адресе `http://order-service:8081`. В ответе `200` поле `status` содержит статус доставки, а `orderStatus` и `orderTotalAmount` — статус и сумму заказа строками. Для отсутствующей доставки API возвращает `404`, при ошибке связи `Unavailable` — `503`, при истечении трёхсекундного дедлайна — `504`. [Контракт gRPC](Orders.Contracts/Protos/orders.proto)
 
 Статусы возвращаются числами. Новая доставка получает `Pending` (0). Операция `start` переводит её в `InTransit` (1), затем `confirm` — в `Delivered` (2). Из `Pending` или `InTransit` доставку можно отменить, тогда она получит `Cancelled` (3). Запрещённый переход возвращает `409 Conflict`.
 
@@ -176,7 +176,7 @@ GET http://localhost:8989/api/deliveries/{deliveryId}
 | GET | /api/orders/{id} | Заказ по ID |
 | POST | /api/orders | Создать заказ |
 | PUT | /api/orders/{id} | Изменить заказ |
-| PATCH | /api/orders/{id}/cancel | Отменить заказ (`204`) или запросить отмену доставки (`202`) |
+| PATCH | /api/orders/{id}/cancel | Отменить заказ (`204`), для доставленного заказа — `409` |
 | GET | /api/deliveries?page=1&pageSize=10 | Страница доставок |
 | GET | /api/deliveries/{id} | Доставка по ID |
 | PATCH | /api/deliveries/{id}/start | Начать доставку |
@@ -197,8 +197,7 @@ GET http://localhost:8989/api/deliveries/{deliveryId}
 | Начать доставку | `DeliveryStarted` | Заказ переходит в `InDelivery` (1) |
 | Подтвердить доставку в пути | `DeliveryCompleted` | Заказ переходит в `Delivered` (2) |
 | Отменить доставку | `DeliveryCancelled` | Активный заказ переходит в `Cancelled` (3) |
-| Отменить заказ в `Created` | `OrderCancelled` | Deliveries отменяет незавершённую доставку |
-| Запросить отмену заказа в `InDelivery` | `OrderCancellationRequested` | Deliveries отвечает событием `DeliveryCancelled` или `DeliveryCompleted` |
+| Отменить заказ в `Created` или `InDelivery` | `OrderCancelled` | Deliveries отменяет незавершённую доставку |
 
 **Проверка завершения доставки**
 
@@ -212,15 +211,29 @@ GET http://localhost:8989/api/deliveries/{deliveryId}
 2. Вызвать `PATCH /api/orders/{orderId}/cancel`. Ответ — `204 No Content`. Заказ остаётся доступным по GET со статусом `3`. После обработки `OrderCancelled` соответствующая доставка тоже получит статус `3`.
 3. Повторная отмена вернёт `204` без второго события. Для отсутствующего заказа возвращается `404`. Чтобы проверить отмену со стороны курьера, на новом заказе вызвать `PATCH /api/deliveries/{deliveryId}/cancel` и дождаться статуса `3` у заказа.
 
-Если заказ отменили, пока `OrderCreated` ещё в очереди, внутренний запрос резерва вернёт `404`, и Deliveries пропустит создание доставки. Обработчик проверяет резерв также после создания, чтобы отменить доставку при отмене заказа между двумя проверками.
+Если отмена приходит раньше создания доставки, Deliveries запоминает `OrderId` и при получении `OrderCreated` пропускает создание. Сага хранит своё состояние в таблице `OrderStates` базы `db_orders`. При создании заказа она планирует через Hangfire проверку через пять минут. Если к этому моменту заказ ещё в `Created`, сага отменяет заказ и публикует `OrderCancelled`. Для начатой доставки таймаут игнорируется.
 
-**Отмена заказа в пути и одновременное подтверждение курьером**
+Если курьер уже подтвердил вручение, а Orders ещё не обработал `DeliveryCompleted`, одновременная отмена заказа может привести к расхождению статусов.
 
-1. Начать доставку и дождаться `InDelivery` (1) у заказа.
-2. Вызвать `PATCH /api/orders/{orderId}/cancel`. Orders вернёт `202 Accepted` и перейдёт в `CancellationRequested` (4). Пока ответ Deliveries в пути, повторный запрос вернёт `202` без повторной публикации.
-3. Проверить результат через `GET /api/orders/{orderId}` и `GET /api/deliveries/{deliveryId}`. Промежуточный статус `4` может смениться до первого GET.
+## Hangfire и суточный отчёт
 
-Обработчик отмены и операция `confirm` блокируют одну строку доставки через `FOR UPDATE`. Если отмена прошла первой, обе записи получают `Cancelled` (3), а курьер получает `409 Conflict`. Если курьер успел подтвердить доставку, обе записи получают `Delivered` (2). В состоянии `CancellationRequested` Orders принимает только эти два конечных результата.
+Hangfire хранит задачи в схеме `hangfire` базы `db_orders`. Для доступа к [дашборду через Gateway](http://localhost:8989/hangfire/) передавайте Bearer-токен пользователя `admin1` в запросах страницы и её ресурсов. Токен можно получить по инструкции для Postman выше. Запрос без токена возвращает `401`, с ролью `courier` или `customer` — `403`.
+
+Задача `daily-delivery-report` запускается ежедневно в **00:05 UTC**. Orders отправляет команду `GenerateDailyDeliveryReport` с датой предыдущих суток в RabbitMQ. Deliveries выбирает доставки по `FinishedAt` от начала этих суток включительно до начала следующих и пишет одну запись в структурированный лог.
+
+| Поле лога | Значение |
+| --- | --- |
+| `ReportDate` | Отчётная дата в UTC |
+| `DeliveredCount`, `CancelledCount` | Число вручений и отмен за эти сутки |
+| `AverageDeliveryTime` | Среднее время от создания до вручения для доставленных заказов. При отсутствии вручений — `null` |
+
+Для проверки откройте **Recurring Jobs**, выберите `daily-delivery-report` и нажмите **Trigger now**. Дата отчёта при ручном запуске также будет вчерашней. Проверьте результат в Deliveries:
+
+~~~bash
+docker compose logs --since 5m delivery-service | rg 'Отчет по'
+~~~
+
+Например, два вручения за 20 и 40 минут и одна отмена дадут счётчики `2` и `1` и среднее `00:30:00`. При пустой выборке оба счётчика равны нулю. Исторические строки с пустым `FinishedAt` в выборку не входят. Статус `Succeeded` в Hangfire подтверждает отправку команды из Orders. Запись в логе Deliveries подтверждает расчёт отчёта.
 
 ## RabbitMQ и Outbox
 
@@ -230,11 +243,11 @@ Orders использует EF Core Bus Outbox MassTransit: заказ и исх
 
 | Очередь | События |
 | --- | --- |
-| `order-delivery-events` | `DeliveryStarted`, `DeliveryCompleted`, `DeliveryCancelled` |
+| `order-state` | События заказа и доставки, таймаут саги |
 | `delivery-order-cancellations` | `OrderCancelled` |
-| `delivery-order-try-cancel` | `OrderCancellationRequested` |
+| `delivery-daily-reports` | `GenerateDailyDeliveryReport` |
 
-При обработке запроса отмены транзакцией управляет MassTransit. Обработчик читает доставку с блокировкой, сохраняет результат и ответное событие в этой транзакции.
+При обработке отмены заказа Deliveries сохраняет отметку об отмене и обновляет активную доставку в транзакции consumer.
 
 Лог «Подготовлено событие OrderCreated» появляется до сохранения. Он не подтверждает коммит или отправку в брокер. Ответ 201 означает сохранение заказа и сообщения Outbox, но не завершение обработки в Delivery.
 
@@ -302,7 +315,7 @@ docker compose logs -f delivery-service
 Все три API отправляют трассировки OpenTelemetry в Jaeger по OTLP/gRPC. Инструментация ASP.NET Core и HttpClient записывает HTTP-вызовы, MassTransit — отправку и получение сообщений, EF Core — обращения к PostgreSQL. Serilog выводит в консоль по одному JSON-объекту на запись.
 
 1. Отправить через Gateway авторизованный `POST /api/orders` и сохранить `orderId`. Дождаться создания доставки.
-2. Открыть [Jaeger](http://localhost:16686), выбрать сервис `ApiGateway`, нажать **Find Traces** и открыть последний POST. В трассе видны HTTP-запрос в Orders, отправка `OrderCreated` через Outbox, получение в `delivery-orders`, запросы резерва и SQL-команды обеих баз. При необходимости обновить поиск через несколько секунд.
+2. Открыть [Jaeger](http://localhost:16686), выбрать сервис `ApiGateway`, нажать **Find Traces** и открыть последний POST. В трассе видны HTTP-запрос в Orders, отправка `OrderCreated` через Outbox, получение в `delivery-orders`, обработка сагой и SQL-команды обеих баз. При необходимости обновить поиск через несколько секунд.
 3. Скопировать Trace ID и подставить вместо `TRACE_ID` в команду для своего терминала.
 
 Git Bash / Linux / macOS

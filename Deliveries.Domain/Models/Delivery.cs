@@ -39,7 +39,7 @@ public class Delivery
     public DateTime CreatedAt { get; set; }
 
     /// <summary>
-    /// Время завершения доставки.
+    /// Момент вручения или отмены в UTC. Используется для отбора доставок в суточный отчёт.
     /// </summary>
     public DateTime? FinishedAt { get; set; }
 

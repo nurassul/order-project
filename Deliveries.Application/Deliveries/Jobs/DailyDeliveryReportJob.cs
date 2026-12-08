@@ -5,7 +5,7 @@ using Orders.Contracts.Deliveries;
 namespace Deliveries.Application.Deliveries.Jobs;
 
 /// <summary>
-///
+/// Рассчитывает суточный отчёт по доставкам и записывает его в структурированный лог.
 /// </summary>
 public class DailyDeliveryReportJob
 {
@@ -14,9 +14,10 @@ public class DailyDeliveryReportJob
     private readonly ILogger<DailyDeliveryReportJob> _logger;
 
     /// <summary>
-    ///
+    /// Создаёт задачу с репозиторием доставок и логгером.
     /// </summary>
-    /// <param name="deliveryRepository"></param>
+    /// <param name="deliveryRepository">Репозиторий для выборки доставок за отчётный период.</param>
+    /// <param name="logger">Логгер суточных отчётов.</param>
     public DailyDeliveryReportJob(IDeliveryRepository deliveryRepository, ILogger<DailyDeliveryReportJob> logger)
     {
         _deliveryRepository = deliveryRepository;
@@ -25,8 +26,10 @@ public class DailyDeliveryReportJob
 
 
     /// <summary>
-    ///
+    /// Собирает отчёт за указанную в команде календарную дату в UTC.
     /// </summary>
+    /// <param name="reportDate">Команда с датой отчёта в UTC.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
     public async Task RunAsync(GenerateDailyDeliveryReport reportDate, CancellationToken cancellationToken)
     {
         var fromUtc = reportDate.ReportDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
