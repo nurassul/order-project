@@ -55,6 +55,7 @@ builder.Services.AddOpenTelemetry()
 
 builder.Services.AddControllers();
 
+// Конфигурация Keycloak
 builder.Services.AddAuthentication("Bearer")
     .AddJwtBearer(options =>
     {
