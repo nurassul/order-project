@@ -26,11 +26,13 @@ var serviceName = "Deliveries.Api";
 var otelExporter = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] ??
                    throw new InvalidOperationException("Не задан OTEL_EXPORTER_OTLP_ENDPOINT");
 
+// Конфигурация Serilog
 builder.Services.AddSerilog((_, logger) => logger
     .Enrich.FromLogContext()
     .Enrich.WithProperty("ServiceName", serviceName)
     .WriteTo.Console(new RenderedCompactJsonFormatter()));
 
+// Конфигурация OpenTelemetry
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService(serviceName))
     .WithTracing(tracing => tracing
@@ -43,6 +45,7 @@ builder.Services.AddOpenTelemetry()
 
 builder.Services.AddControllers();
 
+// Конфигурация gRPC клиента
 builder.Services.AddGrpcClient<OrdersGrpc.OrdersGrpcClient>(options =>
 {
     var address = builder.Configuration["Grpc:OrdersAddress"]
