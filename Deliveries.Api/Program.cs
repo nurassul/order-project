@@ -75,6 +75,7 @@ builder.Services.AddMassTransit(x =>
     x.AddConsumer<OrderCreatedConsumer>();
     x.AddConsumer<OrderCancelledConsumer>();
     x.AddConsumer<GenerateDailyDeliveryReportConsumer>();
+    x.AddConsumer<CancelDeliveryForOrderConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
@@ -125,6 +126,16 @@ builder.Services.AddMassTransit(x =>
 
             endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
             endpoint.ConfigureConsumer<GenerateDailyDeliveryReportConsumer>(context);
+        });
+
+        cfg.ReceiveEndpoint("delivery-order-cancellation-requests", endpoint =>
+        {
+            endpoint.UseMessageRetry(retry => retry.Intervals(
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(5)));
+
+            endpoint.UseEntityFrameworkOutbox<DeliveryDbContext>(context);
+            endpoint.ConfigureConsumer<CancelDeliveryForOrderConsumer>(context);
         });
     });
 

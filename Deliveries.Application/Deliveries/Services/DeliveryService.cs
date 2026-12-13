@@ -203,6 +203,39 @@ public class DeliveryService : IDeliveryService
         }
     }
 
+    public async Task HandleCancellationRequestAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        await _deliveryRepository.LockOrderAsync(orderId, cancellationToken);
+
+        var delivery = await _deliveryRepository.GetByOrderIdForUpdateAsync(orderId, cancellationToken);
+
+        if (delivery is null)
+        {
+            await _deliveryRepository.RememberCancellationAsync(orderId, cancellationToken);
+            await _eventPublisher.PublishAsync(new DeliveryCancelled { OrderId = orderId }, cancellationToken);
+            await _deliveryRepository.SaveChangesAsync(cancellationToken);
+
+            return;
+        }
+
+        if (delivery.Status == DeliveryStatus.Pending || delivery.Status == DeliveryStatus.InTransit)
+        {
+            delivery.CancelDelivery();
+        }
+
+        switch (delivery.Status)
+        {
+            case DeliveryStatus.Delivered:
+                await _eventPublisher.PublishAsync(new DeliveryCompleted() { OrderId = delivery.OrderId }, cancellationToken);
+                break;
+            case DeliveryStatus.Cancelled:
+                await _eventPublisher.PublishAsync(new DeliveryCancelled { OrderId = delivery.OrderId }, cancellationToken);
+                break;
+        }
+
+        await _deliveryRepository.SaveChangesAsync(cancellationToken);
+    }
+
 
     private static DeliveryViewModel ToViewModel(Delivery delivery)
     {

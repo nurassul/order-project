@@ -113,6 +113,23 @@ public class OrderService : IOrderService
                 return OrderCancelResult.NotFound;
             }
 
+            if (order.Status == OrderStatus.CancellationRequested)
+            {
+                await _repository.RollbackTransactionAsync(cancellationToken);
+
+                return OrderCancelResult.CancellationRequested;
+            }
+
+            if (order.RequestCancellation())
+            {
+                await _eventPublisher.PublishAsync(new OrderCancellationRequested { OrderId = order.OrderId }, cancellationToken);
+
+                await _repository.SaveChangesAsync(cancellationToken);
+                await _repository.CommitTransactionAsync(cancellationToken);
+
+                return OrderCancelResult.CancellationRequested;
+            }
+
             var outcome = order.CancelOrder();
 
             if (outcome == CancelOutcome.AlreadyDelivered)
@@ -180,7 +197,7 @@ public class OrderService : IOrderService
                 return new OrderUpdateResult(OrderUpdateOutcome.NotFound, null);
             }
 
-            if (order.Status == OrderStatus.Delivered || order.Status == OrderStatus.Cancelled)
+            if (order.Status == OrderStatus.Delivered || order.Status == OrderStatus.Cancelled || order.Status == OrderStatus.CancellationRequested)
             {
                 await _repository.RollbackTransactionAsync(cancellationToken);
 

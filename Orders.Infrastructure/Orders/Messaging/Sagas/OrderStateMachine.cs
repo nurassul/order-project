@@ -29,6 +29,12 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
     /// </summary>
     public State Cancelled { get; private set; } = null!;
 
+
+    /// <summary>
+    ///
+    /// </summary>
+    public State CancellationRequested { get; private set; } = null!;
+
     /// <summary>
     ///
     /// </summary>
@@ -56,6 +62,11 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
     ///
     /// </summary>
     public Event<OrderCancelled> OrderCancelled { get; private set; } = null!;
+
+    /// <summary>
+    ///
+    /// </summary>
+    public Event<OrderCancellationRequested> OrderCancellationRequested { get; private set; } = null!;
 
     /// <summary>
     ///
@@ -100,6 +111,10 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
             () => OrderCancelled,
             e =>
                 e.CorrelateById(ctx => ctx.Message.OrderId));
+        Event(
+            () => OrderCancellationRequested,
+            e =>
+                e.CorrelateById(ctx => ctx.Message.OrderId));
 
         Initially(
             When(OrderCreated)
@@ -118,8 +133,16 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
                 .Publish(ctx => new OrderCancelled { OrderId = ctx.Message.OrderId })
                 .TransitionTo(Cancelled),
             When(DeliveryStarted)
+                .Unschedule(DeliveryStartTimeout)
                 .Activity(x => x.OfType<ApplyDeliveryStartedActivity>())
-                .TransitionTo(InDelivery)
+                .TransitionTo(InDelivery),
+            When(DeliveryCancelled)
+                .Unschedule(DeliveryStartTimeout)
+                .Activity(x => x.OfType<ApplyDeliveryCancelledActivity>())
+                .TransitionTo(Cancelled),
+            When(OrderCancelled)
+                .Unschedule(DeliveryStartTimeout)
+                .TransitionTo(Cancelled)
         );
 
         During(
@@ -128,34 +151,59 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
             Ignore(DeliveryStarted),
             When(DeliveryCompleted)
                 .Activity(x => x.OfType<ApplyDeliveryCompletedActivity>())
-                .TransitionTo(Delivered));
-
-        During(
-            Created,
-            InDelivery,
+                .TransitionTo(Delivered),
+            When(OrderCancellationRequested)
+                .Publish(ctx => new CancelDeliveryForOrder { OrderId = ctx.Message.OrderId })
+                .TransitionTo(CancellationRequested),
             When(DeliveryCancelled)
                 .Activity(x => x.OfType<ApplyDeliveryCancelledActivity>())
                 .TransitionTo(Cancelled),
-            When(OrderCancelled).TransitionTo(Cancelled)
+            When(OrderCancelled)
+                .TransitionTo(Cancelled)
         );
+
+        During(
+            CancellationRequested,
+            Ignore(OrderCreated),
+            Ignore(DeliveryStarted),
+            Ignore(OrderCancellationRequested),
+            When(DeliveryCancelled)
+                .Activity(x => x.OfType<ApplyDeliveryCancelledActivity>())
+                .TransitionTo(Cancelled),
+            When(DeliveryCompleted)
+                .Activity(x => x.OfType<ApplyDeliveryCompletedActivity>())
+                .TransitionTo(Delivered),
+            When(OrderCancelled)
+                .TransitionTo(Cancelled)
+        );
+
+
 
         During(
             Cancelled,
             Ignore(OrderCreated),
             Ignore(OrderCancelled),
             Ignore(DeliveryCancelled),
-            Ignore(DeliveryStarted)
+            Ignore(DeliveryStarted),
+            Ignore(DeliveryCompleted),
+            Ignore(OrderCancellationRequested)
         );
 
         During(
             Delivered,
             Ignore(OrderCreated),
-            Ignore(DeliveryCompleted));
+            Ignore(DeliveryStarted),
+            Ignore(DeliveryCompleted),
+            Ignore(DeliveryCancelled),
+            Ignore(OrderCancelled),
+            When(OrderCancellationRequested)
+                .Activity(x => x.OfType<RejectCancellationForDeliveredOrderActivity>()));
 
         During(
             InDelivery,
             Delivered,
             Cancelled,
+            CancellationRequested,
             Ignore(DeliveryStartTimeout.Received));
     }
 }
