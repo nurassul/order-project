@@ -64,6 +64,8 @@ public class OrderServiceTests
 
         res.TotalAmount.Should()
             .Be(order.TotalAmount);
+        res.AuthorId.Should()
+            .Be(authorId);
 
         await _orderRepository.Received(1).SaveChangesAsync(CancellationToken.None);
 
@@ -73,7 +75,8 @@ public class OrderServiceTests
         _orderRepository.Received(1).Add(Arg.Is<Order>(o => o.OrderId == res.OrderId &&
                                                             o.CustomerName == order.CustomerName &&
                                                             o.CustomerEmail == order.CustomerEmail &&
-                                                            o.TotalAmount == order.TotalAmount));
+                                                            o.TotalAmount == order.TotalAmount &&
+                                                            o.AuthorId == authorId));
 
         await _eventPublisher.Received(1).PublishAsync(
             Arg.Is<OrderCreated>(m => m.OrderId == res.OrderId &&
@@ -230,11 +233,13 @@ public class OrderServiceTests
     public async Task UpdateExistingOrderAsyncAndSavesOrder()
     {
         var orderId = Guid.NewGuid();
+        var authorId = Guid.NewGuid();
         var createdAt = DateTime.UtcNow;
 
         var orderToUpdate = new Order
         {
             OrderId = orderId,
+            AuthorId = authorId,
             CustomerName = "Test",
             CustomerEmail = "test@mail.com",
             CreatedAt = createdAt,
@@ -249,24 +254,29 @@ public class OrderServiceTests
         };
 
         _orderRepository
-            .GetByIdAsync(orderId, CancellationToken.None)
+            .GetByIdForUpdateAsync(orderId, CancellationToken.None)
             .Returns(Task.FromResult<Order?>(orderToUpdate));
 
         var res = await _orderService.UpdateOrderAsync(orderId, request, CancellationToken.None);
 
-        res.Should()
+        res.Outcome.Should()
+            .Be(OrderUpdateOutcome.Updated);
+
+        res.Order.Should()
             .NotBeNull();
 
-        res.CustomerName.Should()
+        res.Order.AuthorId.Should()
+            .Be(authorId);
+        res.Order.CustomerName.Should()
             .Be(request.CustomerName);
-        res.CustomerEmail.Should()
+        res.Order.CustomerEmail.Should()
             .Be(request.CustomerEmail);
-        res.TotalAmount.Should()
+        res.Order.TotalAmount.Should()
             .Be(request.TotalAmount);
 
-        res.CreatedAt.Should()
+        res.Order.CreatedAt.Should()
             .Be(createdAt);
-        res.OrderId.Should()
+        res.Order.OrderId.Should()
             .Be(orderId);
 
         orderToUpdate.CustomerName.Should()
@@ -281,7 +291,10 @@ public class OrderServiceTests
         orderToUpdate.OrderId.Should()
             .Be(orderId);
 
+        await _orderRepository.Received(1).BeginTransactionAsync(CancellationToken.None);
         await _orderRepository.Received(1).SaveChangesAsync(CancellationToken.None);
+        await _orderRepository.Received(1).CommitTransactionAsync(CancellationToken.None);
+        await _orderRepository.DidNotReceive().RollbackTransactionAsync(Arg.Any<CancellationToken>());
     }
 
     /// <summary>
@@ -301,15 +314,20 @@ public class OrderServiceTests
         };
 
         _orderRepository
-            .GetByIdAsync(orderId, CancellationToken.None)
+            .GetByIdForUpdateAsync(orderId, CancellationToken.None)
             .Returns(Task.FromResult<Order?>(null));
 
         var res = await _orderService.UpdateOrderAsync(orderId, request, CancellationToken.None);
 
-        res.Should()
+        res.Outcome.Should()
+            .Be(OrderUpdateOutcome.NotFound);
+        res.Order.Should()
             .BeNull();
 
+        await _orderRepository.Received(1).BeginTransactionAsync(CancellationToken.None);
+        await _orderRepository.Received(1).RollbackTransactionAsync(CancellationToken.None);
         await _orderRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+        await _orderRepository.DidNotReceive().CommitTransactionAsync(Arg.Any<CancellationToken>());
         _orderRepository.DidNotReceive().Add(Arg.Any<Order>());
     }
 
@@ -340,7 +358,7 @@ public class OrderServiceTests
         };
 
         _orderRepository
-            .GetByIdAsync(orderId, CancellationToken.None)
+            .GetByIdForUpdateAsync(orderId, CancellationToken.None)
             .Returns(Task.FromResult<Order?>(orderToUpdate));
 
         Func<Task> action = () => _orderService.UpdateOrderAsync(orderId, request, CancellationToken.None);
@@ -360,6 +378,7 @@ public class OrderServiceTests
         orderToUpdate.OrderId.Should()
             .Be(orderId);
 
+        await _orderRepository.DidNotReceive().BeginTransactionAsync(Arg.Any<CancellationToken>());
         await _orderRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
@@ -372,10 +391,12 @@ public class OrderServiceTests
     public async Task GetExistingOrderByIdAsync()
     {
         var orderId = Guid.NewGuid();
+        var authorId = Guid.NewGuid();
         var createdAt = DateTime.UtcNow;
         var order = new Order
         {
             OrderId = orderId,
+            AuthorId = authorId,
             CustomerName = "Test",
             CustomerEmail = "test@mail.com",
             CreatedAt = createdAt,
@@ -391,6 +412,8 @@ public class OrderServiceTests
         res.Should()
             .NotBeNull();
 
+        res.AuthorId.Should()
+            .Be(authorId);
         res.CustomerName.Should()
             .Be(order.CustomerName);
         res.CustomerEmail.Should()
@@ -485,5 +508,129 @@ public class OrderServiceTests
             .ThrowAsync<ValidationException>();
 
         await _orderRepository.DidNotReceive().GetAllAsync(Arg.Any<PaginatedRequest>(), Arg.Any<CancellationToken>());
+    }
+
+
+    [Theory]
+    [InlineData(OrderStatus.Delivered)]
+    [InlineData(OrderStatus.Cancelled)]
+    [InlineData(OrderStatus.CancellationRequested)]
+    public async Task UpdateDeliveredOrCancelledOrderReturnsConflict(OrderStatus initialStatus)
+    {
+        var orderId = Guid.NewGuid();
+        var authorId = Guid.NewGuid();
+        var createdAt = DateTime.Now;
+        var order = new Order
+        {
+            OrderId = orderId,
+            AuthorId = authorId,
+            CustomerName = "Test",
+            CustomerEmail = "test@mail.com",
+            CreatedAt = createdAt,
+            TotalAmount = 15000,
+            Status = initialStatus,
+        };
+
+        _orderRepository.GetByIdForUpdateAsync(orderId, CancellationToken.None)
+            .Returns(Task.FromResult<Order?>(order));
+
+        var request = new OrderUpsertModel
+        {
+            CustomerName = "Nura",
+            CustomerEmail = "nura@mail.com",
+            TotalAmount = 1123321,
+        };
+
+        var res = await _orderService.UpdateOrderAsync(orderId, request, CancellationToken.None);
+
+        res.Outcome.Should()
+            .Be(OrderUpdateOutcome.StatusConflict);
+        res.Order.Should()
+            .BeNull();
+
+        order.CustomerName.Should()
+            .Be("Test");
+        order.CustomerEmail.Should()
+            .Be("test@mail.com");
+        order.TotalAmount.Should()
+            .Be(15000);
+
+        await _orderRepository.Received(1).BeginTransactionAsync(CancellationToken.None);
+        await _orderRepository.Received(1).RollbackTransactionAsync(CancellationToken.None);
+        await _orderRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+        await _orderRepository.DidNotReceive().CommitTransactionAsync(Arg.Any<CancellationToken>());
+    }
+
+
+    /// <summary>
+    ///
+    /// </summary>
+    /// <param name="initialStatus"></param>
+    [Theory]
+    [InlineData(OrderStatus.InDelivery)]
+    [InlineData(OrderStatus.Delivered)]
+    [InlineData(OrderStatus.Cancelled)]
+    public async Task ApplyDeliveryStatus(OrderStatus initialStatus)
+    {
+        var orderId = Guid.NewGuid();
+        await _orderService.ApplyDeliveryStatusAsync(orderId, initialStatus, CancellationToken.None);
+        await _orderRepository.Received(1).ApplyDeliveryStatusAsync(orderId, initialStatus, CancellationToken.None);
+    }
+
+
+    /// <summary>
+    ///
+    /// </summary>
+    [Fact]
+    public async Task ApplyDeliveryThrowsException()
+    {
+        var orderId = Guid.NewGuid();
+        Func<Task> action = () => _orderService.ApplyDeliveryStatusAsync(orderId, OrderStatus.Created, CancellationToken.None);
+
+        await action.Should()
+            .ThrowAsync<ArgumentOutOfRangeException>();
+
+        await _orderRepository.DidNotReceive()
+            .ApplyDeliveryStatusAsync(Arg.Any<Guid>(), Arg.Any<OrderStatus>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>
+    /// Проверяет запрос отмены заказа в доставке и идемпотентность повторного запроса.
+    /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
+    [Fact]
+    public async Task CancelInDeliveryOrderRequestsCancellationAndPublishesOnce()
+    {
+        var orderId = Guid.NewGuid();
+        var order = new Order
+        {
+            OrderId = orderId,
+            Status = OrderStatus.InDelivery,
+            CustomerName = "Test",
+            CustomerEmail = "test@mail.com",
+            CreatedAt = DateTime.UtcNow,
+            TotalAmount = 15000,
+        };
+
+        _orderRepository
+            .GetByIdForUpdateAsync(orderId, CancellationToken.None)
+            .Returns(Task.FromResult<Order?>(order));
+
+        var first = await _orderService.CancelOrderByIdAsync(orderId, CancellationToken.None);
+        first.Should().Be(OrderCancelResult.CancellationRequested);
+        order.Status.Should().Be(OrderStatus.CancellationRequested);
+
+        var second = await _orderService.CancelOrderByIdAsync(orderId, CancellationToken.None);
+        second.Should().Be(OrderCancelResult.CancellationRequested);
+
+        await _eventPublisher.Received(1).PublishAsync(
+            Arg.Is<OrderCancellationRequested>(message => message.OrderId == orderId),
+            CancellationToken.None);
+        await _eventPublisher.DidNotReceive().PublishAsync(
+            Arg.Any<OrderCancelled>(),
+            Arg.Any<CancellationToken>());
+        await _orderRepository.Received(1).SaveChangesAsync(CancellationToken.None);
+        await _orderRepository.Received(1).CommitTransactionAsync(CancellationToken.None);
+        await _orderRepository.Received(1).RollbackTransactionAsync(CancellationToken.None);
     }
 }

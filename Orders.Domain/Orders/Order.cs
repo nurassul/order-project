@@ -61,4 +61,19 @@ public class Order
         Status = OrderStatus.Cancelled;
         return CancelOutcome.CancelledNow;
     }
+
+    /// <summary>
+    ///
+    /// </summary>
+    /// <returns></returns>
+    public bool RequestCancellation()
+    {
+        if (Status != OrderStatus.InDelivery)
+        {
+            return false;
+        }
+
+        Status = OrderStatus.CancellationRequested;
+        return true;
+    }
 }

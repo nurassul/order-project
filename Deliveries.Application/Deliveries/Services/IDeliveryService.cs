@@ -72,4 +72,6 @@ public interface IDeliveryService
     /// <returns>Задача с обновлённой моделью доставки или null, если доставка не найдена.</returns>
     /// <exception cref="global::Deliveries.Domain.Exceptions.InvalidDeliveryStatusException">Переход из текущего статуса запрещён.</exception>
     Task<DeliveryViewModel?> CancelDelivery(Guid id, CancellationToken cancellationToken);
+
+    Task HandleCancellationRequestAsync(Guid orderId, CancellationToken cancellationToken);
 }

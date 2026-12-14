@@ -80,23 +80,24 @@ public class OrderRepository : IOrderRepository
     }
 
 
-
-
     /// <inheritdoc />
     public async Task ApplyDeliveryStatusAsync(
         Guid orderId,
         OrderStatus targetStatus,
         CancellationToken cancellationToken)
     {
-        await _dbContext.Orders
-            .Where(order => order.OrderId == orderId
-                            && order.Status != targetStatus
-                            && (order.Status == OrderStatus.Created || order.Status == OrderStatus.InDelivery)
-                            )
-            .ExecuteUpdateAsync(
-                setters =>
-                    setters.SetProperty(order => order.Status, targetStatus),
-                cancellationToken);
+        var query = targetStatus == OrderStatus.InDelivery
+            ? _dbContext.Orders.Where(order =>
+                order.OrderId == orderId
+                && order.Status == OrderStatus.Created)
+            : _dbContext.Orders.Where(order =>
+                order.OrderId == orderId
+                && (order.Status == OrderStatus.Created
+                    || order.Status == OrderStatus.InDelivery
+                    || order.Status == OrderStatus.CancellationRequested));
+
+        await query.ExecuteUpdateAsync(
+            setters => setters.SetProperty(order => order.Status, targetStatus), cancellationToken);
     }
 
     /// <inheritdoc />

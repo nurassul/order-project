@@ -125,6 +125,9 @@ builder.Services.AddMassTransit(x =>
 
         cfg.ReceiveEndpoint("order-scheduler", endpoint =>
         {
+            endpoint.UseMessageRetry(retry => retry.Intervals(
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(5)));
             endpoint.ConfigureHangfireConsumers(context);
         });
 
