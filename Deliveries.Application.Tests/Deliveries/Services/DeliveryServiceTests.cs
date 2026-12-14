@@ -542,6 +542,84 @@ public class DeliveryServiceTests
         await _deliveryRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
+    /// <summary>
+    /// Проверяет отмену активной доставки и публикацию DeliveryCancelled при запросе отмены от саги.
+    /// </summary>
+    /// <param name="initialStatus">Начальный статус доставки.</param>
+    /// <returns>Задача выполнения проверки.</returns>
+    [Theory]
+    [InlineData(DeliveryStatus.Pending)]
+    [InlineData(DeliveryStatus.InTransit)]
+    public async Task HandleCancellationRequestCancelsActiveDeliveryAndPublishesDeliveryCancelled(
+        DeliveryStatus initialStatus)
+    {
+        var delivery = CreateDelivery(initialStatus);
+
+        _deliveryRepository.GetByOrderIdForUpdateAsync(delivery.OrderId, CancellationToken.None)
+            .Returns(delivery);
+
+        await _deliveryService.HandleCancellationRequestAsync(delivery.OrderId, CancellationToken.None);
+
+        delivery.Status.Should().Be(DeliveryStatus.Cancelled);
+        delivery.FinishedAt.Should().NotBeNull();
+
+        await _deliveryRepository.Received(1).LockOrderAsync(delivery.OrderId, CancellationToken.None);
+        await _eventPublisher.Received(1).PublishAsync(
+            Arg.Is<DeliveryCancelled>(m => m.OrderId == delivery.OrderId),
+            CancellationToken.None);
+        await _eventPublisher.DidNotReceive().PublishAsync(
+            Arg.Any<DeliveryCompleted>(),
+            Arg.Any<CancellationToken>());
+        await _deliveryRepository.Received(1).SaveChangesAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Проверяет публикацию DeliveryCompleted при запросе отмены уже доставленного заказа.
+    /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
+    [Fact]
+    public async Task HandleCancellationRequestOnDeliveredPublishesDeliveryCompleted()
+    {
+        var delivery = CreateDelivery(DeliveryStatus.Delivered);
+
+        _deliveryRepository.GetByOrderIdForUpdateAsync(delivery.OrderId, CancellationToken.None)
+            .Returns(delivery);
+
+        await _deliveryService.HandleCancellationRequestAsync(delivery.OrderId, CancellationToken.None);
+
+        delivery.Status.Should().Be(DeliveryStatus.Delivered);
+
+        await _eventPublisher.Received(1).PublishAsync(
+            Arg.Is<DeliveryCompleted>(m => m.OrderId == delivery.OrderId),
+            CancellationToken.None);
+        await _eventPublisher.DidNotReceive().PublishAsync(
+            Arg.Any<DeliveryCancelled>(),
+            Arg.Any<CancellationToken>());
+        await _deliveryRepository.Received(1).SaveChangesAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Проверяет запоминание отмены и публикацию DeliveryCancelled, если доставка ещё не создана.
+    /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
+    [Fact]
+    public async Task HandleCancellationRequestWhenDeliveryMissingRemembersAndPublishesDeliveryCancelled()
+    {
+        var orderId = Guid.NewGuid();
+
+        _deliveryRepository.GetByOrderIdForUpdateAsync(orderId, CancellationToken.None)
+            .Returns(Task.FromResult<Delivery?>(null));
+
+        await _deliveryService.HandleCancellationRequestAsync(orderId, CancellationToken.None);
+
+        await _deliveryRepository.Received(1).LockOrderAsync(orderId, CancellationToken.None);
+        await _deliveryRepository.Received(1).RememberCancellationAsync(orderId, CancellationToken.None);
+        await _eventPublisher.Received(1).PublishAsync(
+            Arg.Is<DeliveryCancelled>(m => m.OrderId == orderId),
+            CancellationToken.None);
+        await _deliveryRepository.Received(1).SaveChangesAsync(CancellationToken.None);
+    }
+
     private static Delivery CreateDelivery(DeliveryStatus status)
     {
         var deliveryId = Guid.NewGuid();

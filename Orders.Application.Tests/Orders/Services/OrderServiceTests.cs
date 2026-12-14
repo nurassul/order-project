@@ -514,6 +514,7 @@ public class OrderServiceTests
     [Theory]
     [InlineData(OrderStatus.Delivered)]
     [InlineData(OrderStatus.Cancelled)]
+    [InlineData(OrderStatus.CancellationRequested)]
     public async Task UpdateDeliveredOrCancelledOrderReturnsConflict(OrderStatus initialStatus)
     {
         var orderId = Guid.NewGuid();
@@ -591,5 +592,45 @@ public class OrderServiceTests
 
         await _orderRepository.DidNotReceive()
             .ApplyDeliveryStatusAsync(Arg.Any<Guid>(), Arg.Any<OrderStatus>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>
+    /// Проверяет запрос отмены заказа в доставке и идемпотентность повторного запроса.
+    /// </summary>
+    /// <returns>Задача выполнения проверки.</returns>
+    [Fact]
+    public async Task CancelInDeliveryOrderRequestsCancellationAndPublishesOnce()
+    {
+        var orderId = Guid.NewGuid();
+        var order = new Order
+        {
+            OrderId = orderId,
+            Status = OrderStatus.InDelivery,
+            CustomerName = "Test",
+            CustomerEmail = "test@mail.com",
+            CreatedAt = DateTime.UtcNow,
+            TotalAmount = 15000,
+        };
+
+        _orderRepository
+            .GetByIdForUpdateAsync(orderId, CancellationToken.None)
+            .Returns(Task.FromResult<Order?>(order));
+
+        var first = await _orderService.CancelOrderByIdAsync(orderId, CancellationToken.None);
+        first.Should().Be(OrderCancelResult.CancellationRequested);
+        order.Status.Should().Be(OrderStatus.CancellationRequested);
+
+        var second = await _orderService.CancelOrderByIdAsync(orderId, CancellationToken.None);
+        second.Should().Be(OrderCancelResult.CancellationRequested);
+
+        await _eventPublisher.Received(1).PublishAsync(
+            Arg.Is<OrderCancellationRequested>(message => message.OrderId == orderId),
+            CancellationToken.None);
+        await _eventPublisher.DidNotReceive().PublishAsync(
+            Arg.Any<OrderCancelled>(),
+            Arg.Any<CancellationToken>());
+        await _orderRepository.Received(1).SaveChangesAsync(CancellationToken.None);
+        await _orderRepository.Received(1).CommitTransactionAsync(CancellationToken.None);
+        await _orderRepository.Received(1).RollbackTransactionAsync(CancellationToken.None);
     }
 }

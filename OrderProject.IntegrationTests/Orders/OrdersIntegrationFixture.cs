@@ -7,11 +7,13 @@ using MassTransit.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
+using OrderProject.IntegrationTests.Infrastructure;
 using Orders.Application.Orders.Models;
 using Orders.Application.Orders.Repositories;
 using Orders.Application.Orders.Services;
 using Orders.Application.Orders.Validators;
+using Orders.Contracts.Deliveries;
+using Orders.Contracts.Orders;
 using Orders.Infrastructure.Orders.Messaging.Sagas;
 using Orders.Infrastructure.Orders.Repositories;
 using Orders.Infrastructure.Persistence;
@@ -44,10 +46,49 @@ public class OrdersIntegrationFixture : IAsyncLifetime
         Harness.GetSagaStateMachineHarness<OrderStateMachine, OrderState>();
 
     /// <summary>
+    /// Возвращает сборщик исходящих событий, доставленных из EF Outbox в шину.
+    /// </summary>
+    public ObservedEvents ObservedEvents => Services.GetRequiredService<ObservedEvents>();
+
+    /// <summary>
     /// Создаёт новый DI-scope для изолированной работы с <see cref="OrderDbContext"/> и сервисами.
     /// </summary>
     /// <returns>Новый асинхронный scope.</returns>
     public AsyncServiceScope CreateScope() => Services.CreateAsyncScope();
+
+    /// <summary>
+    /// Ожидает, пока сага заказа окажется в указанном состоянии.
+    /// </summary>
+    /// <param name="orderId">Идентификатор заказа.</param>
+    /// <param name="stateSelector">Ожидаемое состояние саги.</param>
+    /// <param name="timeout">Таймаут ожидания.</param>
+    /// <returns>Идентификатор саги или <see langword="null"/> при истечении таймаута.</returns>
+    public async Task<Guid?> WaitForSagaStateAsync(
+        Guid orderId,
+        Func<OrderStateMachine, State> stateSelector,
+        TimeSpan? timeout = null)
+    {
+        var expectedState = stateSelector(SagaHarness.StateMachine).Name;
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(10));
+
+        while (DateTime.UtcNow < deadline)
+        {
+            await using var scope = CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<OrderDbContext>();
+            var state = await db.Set<OrderState>()
+                .AsNoTracking()
+                .SingleOrDefaultAsync(s => s.CorrelationId == orderId);
+
+            if (state is not null && state.CurrentState == expectedState)
+            {
+                return state.CorrelationId;
+            }
+
+            await Task.Delay(50);
+        }
+
+        return null;
+    }
 
     /// <inheritdoc />
     public async Task InitializeAsync()
@@ -63,6 +104,7 @@ public class OrdersIntegrationFixture : IAsyncLifetime
 
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton<ObservedEvents>();
         services.AddLogging();
 
         services.AddDbContext<OrderDbContext>();
@@ -74,7 +116,11 @@ public class OrdersIntegrationFixture : IAsyncLifetime
 
         services.AddMassTransitTestHarness(x =>
         {
+            x.SetTestTimeouts(testTimeout: TimeSpan.FromSeconds(30), testInactivityTimeout: TimeSpan.FromSeconds(15));
             x.AddPublishMessageScheduler();
+
+            x.AddConsumer<ObservedEventConsumer<OrderCancelled>>();
+            x.AddConsumer<ObservedEventConsumer<CancelDeliveryForOrder>>();
 
             x.AddSagaStateMachine<OrderStateMachine, OrderState>()
                 .EntityFrameworkRepository(repository =>
@@ -88,7 +134,7 @@ public class OrdersIntegrationFixture : IAsyncLifetime
             {
                 o.UsePostgres();
                 o.UseBusOutbox();
-                o.QueryDelay = TimeSpan.FromMilliseconds(200);
+                o.QueryDelay = TimeSpan.FromMilliseconds(100);
                 o.DuplicateDetectionWindow = TimeSpan.FromHours(24);
             });
 
@@ -100,6 +146,12 @@ public class OrdersIntegrationFixture : IAsyncLifetime
                 {
                     endpoint.UseEntityFrameworkOutbox<OrderDbContext>(context);
                     endpoint.ConfigureSaga<OrderState>(context);
+                });
+
+                cfg.ReceiveEndpoint("orders-test-observer", endpoint =>
+                {
+                    endpoint.ConfigureConsumer<ObservedEventConsumer<OrderCancelled>>(context);
+                    endpoint.ConfigureConsumer<ObservedEventConsumer<CancelDeliveryForOrder>>(context);
                 });
             });
         });

@@ -55,7 +55,7 @@ docker compose logs -f order-service delivery-service api-gateway keycloak
 
 Миграции применяются автоматически при старте обоих API. В логах Delivery дождаться подключения MassTransit к очередям `delivery-orders` и `delivery-orders-recovery`. Ctrl+C завершает просмотр логов, но не останавливает контейнеры.
 
-Перед первым POST убедиться, что оба сервиса подключились к RabbitMQ и появились очереди `delivery-orders`, `order-state`, `delivery-order-cancellations`, `order-scheduler` и `delivery-daily-reports`. События, опубликованные до создания очереди и её привязок, не сохраняются для будущего обработчика.
+Перед первым POST убедиться, что оба сервиса подключились к RabbitMQ и появились очереди `delivery-orders`, `order-state`, `delivery-order-cancellations`, `delivery-order-cancellation-requests`, `order-scheduler` и `delivery-daily-reports`. События, опубликованные до создания очереди и её привязок, не сохраняются для будущего обработчика.
 
 Открыть [настройки realm order-project](http://localhost:8180/realms/order-project/.well-known/openid-configuration). Когда Keycloak готов, страница вернёт JSON с полем `issuer`. Запросы к заказам и доставкам через Gateway без токена вернут `401`.
 
@@ -142,7 +142,7 @@ Content-Type: application/json
 }
 ~~~
 
-Ожидается `201 Created`. Сохранить `orderId` из ответа. Для проверки автора выполнить запрос в базе `db_orders`, подставив полученный ID.
+Ожидается `201 Created`. Поле `authorId` возвращается прямо в JSON-ответе и совпадает с `sub` покупателя в токене (при обращении к `Orders` напрямую без заголовка `X-User-Id` возвращается `401 Unauthorized`). Сохранить `orderId` из ответа. Для дополнительной проверки в базе `db_orders` можно выполнить запрос:
 
 ~~~sql
 SELECT "OrderId", "AuthorId"
@@ -150,7 +150,7 @@ FROM "Orders"
 WHERE "OrderId" = '<orderId>';
 ~~~
 
-Значение `AuthorId` должно совпасть с `sub` покупателя. Для заказов, созданных до миграции `AddOrderAuthorId`, в этом поле будет нулевой GUID.
+Для заказов, созданных до миграции `AddOrderAuthorId`, в этом поле будет нулевой GUID.
 
 Доставка создаётся асинхронно и может появиться чуть позже ответа на POST. В логах delivery-service будет «Создана доставка ... для заказа ...».
 
@@ -175,8 +175,8 @@ GET http://localhost:8989/api/deliveries/{deliveryId}
 | GET | /api/orders?page=1&pageSize=10 | Страница заказов |
 | GET | /api/orders/{id} | Заказ по ID |
 | POST | /api/orders | Создать заказ |
-| PUT | /api/orders/{id} | Изменить заказ |
-| PATCH | /api/orders/{id}/cancel | Отменить заказ (`204`), для доставленного заказа — `409` |
+| PUT | /api/orders/{id} | Изменить заказ (`200`), для `Delivered`/`Cancelled`/`CancellationRequested` — `409` |
+| PATCH | /api/orders/{id}/cancel | Отменить заказ: `204` (`Created`/`Cancelled`), `202` (`InDelivery`/`CancellationRequested`), `409` (`Delivered`) |
 | GET | /api/deliveries?page=1&pageSize=10 | Страница доставок |
 | GET | /api/deliveries/{id} | Доставка по ID |
 | PATCH | /api/deliveries/{id}/start | Начать доставку |
@@ -191,29 +191,28 @@ GET http://localhost:8989/api/deliveries/{deliveryId}
 
 Заказ и доставка имеют отдельные статусы. HTTP-ответ подтверждает изменение в сервисе, который обработал запрос. Второй сервис обновляет свою запись после получения события.
 
-| Действие | Событие | Результат в другом сервисе |
+| Действие | Событие / команда | Результат в другом сервисе |
 | --- | --- | --- |
 | Создать заказ в статусе `Created` (0) | `OrderCreated` | Deliveries создаёт доставку в статусе `Pending` (0) |
-| Начать доставку | `DeliveryStarted` | Заказ переходит в `InDelivery` (1) |
-| Подтвердить доставку в пути | `DeliveryCompleted` | Заказ переходит в `Delivered` (2) |
-| Отменить доставку | `DeliveryCancelled` | Активный заказ переходит в `Cancelled` (3) |
-| Отменить заказ в `Created` или `InDelivery` | `OrderCancelled` | Deliveries отменяет незавершённую доставку |
+| Начать доставку | `DeliveryStarted` | Сага переводит заказ в `InDelivery` (1) и снимает таймаут старта |
+| Подтвердить доставку в пути | `DeliveryCompleted` | Сага переводит заказ в `Delivered` (2) |
+| Отменить доставку | `DeliveryCancelled` | Сага переводит заказ в `Cancelled` (3) |
+| Отменить заказ в `Created` | `OrderCancelled` | Заказ сразу становится `Cancelled` (`204`), Deliveries отменяет/запоминает отмену |
+| Запросить отмену заказа в `InDelivery` | `OrderCancellationRequested` → `CancelDeliveryForOrder` | Заказ переходит в `CancellationRequested` (4, `202`), сага отправляет `CancelDeliveryForOrder` в Deliveries и ждёт `DeliveryCancelled` (`Cancelled`) или `DeliveryCompleted` (`Delivered`) |
 
 **Проверка завершения доставки**
 
 1. Создать заказ и сохранить его `orderId`. Найти соответствующий `deliveryId` в списке доставок.
 2. С токеном `courier1` вызвать `PATCH /api/deliveries/{deliveryId}/start`. Дождаться `status: 1` в ответе на `GET /api/orders/{orderId}`.
-3. Вызвать `PATCH /api/deliveries/{deliveryId}/confirm`. После обработки события заказ получит `status: 2`. Попытка отмены этого заказа вернёт `409 Conflict`.
+3. Вызвать `PATCH /api/deliveries/{deliveryId}/confirm`. После обработки события заказ получит `status: 2`. Попытка отмены или обновления (`PUT`) этого заказа вернёт `409 Conflict`.
 
 **Проверка отмены**
 
-1. Создать другой заказ и дождаться его доставки в статусе `Pending`.
-2. Вызвать `PATCH /api/orders/{orderId}/cancel`. Ответ — `204 No Content`. Заказ остаётся доступным по GET со статусом `3`. После обработки `OrderCancelled` соответствующая доставка тоже получит статус `3`.
-3. Повторная отмена вернёт `204` без второго события. Для отсутствующего заказа возвращается `404`. Чтобы проверить отмену со стороны курьера, на новом заказе вызвать `PATCH /api/deliveries/{deliveryId}/cancel` и дождаться статуса `3` у заказа.
+1. **Отмена до старта доставки (`Created`):** создать заказ, дождаться доставки в статусе `Pending` и вызвать `PATCH /api/orders/{orderId}/cancel`. Ответ — `204 No Content`, заказ получает статус `3` (`Cancelled`), затем после обработки `OrderCancelled` доставка также становится `3`. Повторная отмена вернёт `204` без второго события.
+2. **Двухфазная отмена в доставке (`InDelivery` через сагу):** на другом заказе перевести доставку в `InTransit`, дождаться `status: 1` у заказа и вызвать `PATCH /api/orders/{orderId}/cancel`. Ответ — `202 Accepted`, заказ и сага переходят в `CancellationRequested` (`status: 4`). Сага отправляет команду `CancelDeliveryForOrder` в Deliveries; Deliveries отменяет доставку и возвращает `DeliveryCancelled`, после чего сага переводит заказ в `Cancelled` (`status: 3`). Если к этому моменту курьер уже успел вручить заказ (`Delivered`), Deliveries отвечает `DeliveryCompleted`, и сага переводит заказ в `Delivered` (`status: 2`).
+3. **Гонка и идемпотентность:** если `DeliveryCompleted` пришёл в сагу раньше `OrderCancellationRequested`, сага в состоянии `Delivered` выполняет компенсацию и возвращает статус заказа в `Delivered`. Повторный `PATCH .../cancel` для `CancellationRequested` возвращает `202` без повторного события; для отсутствующего заказа — `404`. Чтобы проверить отмену со стороны курьера, вызвать `PATCH /api/deliveries/{deliveryId}/cancel` и дождаться статуса `3` у заказа.
 
-Если отмена приходит раньше создания доставки, Deliveries запоминает `OrderId` и при получении `OrderCreated` пропускает создание. Сага хранит своё состояние в таблице `OrderStates` базы `db_orders`. При создании заказа она планирует через Hangfire проверку через пять минут. Если к этому моменту заказ ещё в `Created`, сага отменяет заказ и публикует `OrderCancelled`. Для начатой доставки таймаут игнорируется.
-
-Если курьер уже подтвердил вручение, а Orders ещё не обработал `DeliveryCompleted`, одновременная отмена заказа может привести к расхождению статусов.
+Если отмена приходит раньше создания доставки, Deliveries запоминает `OrderId` в `CancelledDeliveryOrder` и при получении `OrderCreated` пропускает создание. Сага хранит своё состояние в таблице `OrderStates` базы `db_orders`. При создании заказа она планирует через Hangfire таймаут `DeliveryStartTimeout` на пять минут. Если к этому моменту заказ ещё в `Created`, сага отменяет заказ и публикует `OrderCancelled`. При старте доставки или отмене заказа в `Created` запланированный таймаут снимается через `Unschedule`.
 
 ## Hangfire и суточный отчёт
 
@@ -241,13 +240,15 @@ Orders использует EF Core Bus Outbox MassTransit: заказ и исх
 
 В Deliveries изменение статуса через HTTP и исходящее событие сохраняются в одной транзакции через EF Core Bus Outbox. Для входящих сообщений на следующих очередях включён EF Consumer Outbox с Inbox для защиты от повторной обработки.
 
-| Очередь | События |
+| Очередь | События / команды |
 | --- | --- |
-| `order-state` | События заказа и доставки, таймаут саги |
+| `order-state` | События заказа и доставки, запросы отмены `OrderCancellationRequested`, таймаут саги |
+| `delivery-orders` | `OrderCreated` |
 | `delivery-order-cancellations` | `OrderCancelled` |
+| `delivery-order-cancellation-requests` | `CancelDeliveryForOrder` (команда от саги на отмену доставки) |
 | `delivery-daily-reports` | `GenerateDailyDeliveryReport` |
 
-При обработке отмены заказа Deliveries сохраняет отметку об отмене и обновляет активную доставку в транзакции consumer.
+На всех рабочих очередях (`order-state`, `order-scheduler`, `delivery-orders`, `delivery-order-cancellations`, `delivery-order-cancellation-requests`, `delivery-daily-reports`) включены повторы `UseMessageRetry` с интервалами 1 и 5 секунд. При обработке отмены заказа Deliveries сохраняет отметку об отмене и обновляет активную доставку в транзакции consumer.
 
 Лог «Подготовлено событие OrderCreated» появляется до сохранения. Он не подтверждает коммит или отправку в брокер. Ответ 201 означает сохранение заказа и сообщения Outbox, но не завершение обработки в Delivery.
 
@@ -334,7 +335,7 @@ docker compose logs --no-log-prefix --since=10m api-gateway order-service delive
 
 ## Тесты
 
-Для локального запуска нужен .NET SDK 10:
+Для локального запуска нужен .NET SDK 10 (для интеграционных тестов также нужен запущенный Docker):
 
 ~~~bash
 dotnet test OrderProject.sln
@@ -345,11 +346,11 @@ dotnet test OrderProject.sln
 ~~~bash
 dotnet test Orders.Application.Tests
 dotnet test Deliveries.Application.Tests
+dotnet test OrderProject.IntegrationTests
 ~~~
 
-Тесты используют xUnit, NSubstitute и FluentAssertions. Проверяются сценарии сервисов: создание, чтение, повторное создание доставки и валидация пагинации; в Orders также обновление, отмена заказа, повторная отмена и публикация события.
-
-Docker для модульных тестов не нужен. Подмены не проверяют реальные SQL-запросы, транзакции Outbox и доставку RabbitMQ. Сценарии ручной проверки приведены выше.
+- **Модульные тесты** (`Orders.Application.Tests`, `Deliveries.Application.Tests`) используют xUnit, NSubstitute и FluentAssertions и не требуют Docker. Проверяют создание/чтение/пагинацию, `AuthorId`, запрет обновления финальных и отменяемых заказов, немедленную и двухфазную отмену, все разрешённые и запрещённые переходы статусов доставки, `FinishedAt` и обработку запросов отмены.
+- **Интеграционные тесты** (`OrderProject.IntegrationTests`) используют xUnit, FluentAssertions, `Testcontainers.PostgreSql` (`postgres:15-alpine`) и MassTransit `TestHarness` с реальными миграциями EF Core, Outbox/Inbox, сагой `OrderStateMachine` и консьюмерами `Deliveries`. Проверяют работу с реальной PostgreSQL (`FOR UPDATE`, `pg_advisory_xact_lock`, `ExecuteUpdateAsync`), доставку сообщений через EF Core Outbox, полный жизненный цикл саги, двухфазную отмену `CancellationRequested`, компенсацию при гонке с `DeliveryCompleted`, таймаут старта доставки и обработку гонок/дублей в `Deliveries`.
 
 ## Структура
 
@@ -359,12 +360,13 @@ Docker для модульных тестов не нужен. Подмены н
 | Orders.Api, Deliveries.Api | Контроллеры, DI, запуск и обработка ошибок |
 | Orders.Application, Deliveries.Application | Сервисы, модели, спецификации и интерфейсы репозиториев |
 | Orders.Domain, Deliveries.Domain | Сущности и статусы |
-| Orders.Infrastructure, Deliveries.Infrastructure | EF Core, репозитории, миграции и обработчики событий |
-| Orders.Contracts | Контракты событий создания и отмены заказа, начала, завершения и отмены доставки |
+| Orders.Infrastructure, Deliveries.Infrastructure | EF Core, репозитории, миграции, сага и обработчики событий |
+| Orders.Contracts | Контракты событий и команд (`OrderCreated`, `OrderCancelled`, `OrderCancellationRequested`, `CancelDeliveryForOrder`, события доставки, отчёты, gRPC) |
 | Common.Abstractions | Интерфейс публикации событий |
 | Common.Messaging | Общий publisher через MassTransit |
 | Common.Application | Пагинация и общие валидаторы |
 | Orders.Application.Tests, Deliveries.Application.Tests | Модульные тесты |
+| OrderProject.IntegrationTests | Интеграционные тесты с PostgreSQL (Testcontainers) и шиной MassTransit |
 
 ## Если запуск не получается
 
